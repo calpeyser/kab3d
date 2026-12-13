@@ -53,18 +53,24 @@ A serialized `.kab3d.json` document has the following top-level shape:
 }
 ```
 
-### 2.0 `partzufim` (`Kab3DPartzuf[]`) — First-Class Lurianic Configurations
-Each Partzuf is a full 10-Sephirot structural unit positioned in 3D space:
-- `id` (lowercase slug, unique, e.g. `"atik-yomin"`, `"arich-anpin"`, `"abba"`, `"imma"`, `"zeir-anpin"`, `"leah"`, `"rachel"`, `"yisrael-saba"`, `"tevunah"`)
-- `name`, `hebrew`, `persona` (e.g. `"Yaakov (יעקב)"`, `"Back Nukva (Achorayim)"`)
-- `role`: `"supernal" | "mochin" | "zeir_anpin" | "nukva_back" | "nukva_front" | "custom"`
-- `rank`: integer `1..30` (top-to-bottom hierarchy order)
-- `orientation`: `"back" | "center" | "front" | "right" | "left"`
-- `origin`: `[x, y, z]` center of the Partzuf
-- `bounds`: `[width, height, depth]` of its subtle architectural envelope
-- `color` (hex), `opacity` (`0.02..0.6`), `showFrame` (boolean)
-- `enclothesIn`: optional `partzufim[].id` (*Hitlabshut* target)
-- `sefirahRoot`, `description`, `sources` (`string[]`)
+### 2.0 `partzufim` (`Kab3DPartzuf[]`) — Concentric Nested Lurianic Configurations (*Hitlabshut*)
+Each Partzuf is a full 10-Sephirot structural garment in **one unified concentric, telescoping 3D structure**:
+- **Holier Partzufim sit in the innermost center (`smaller shellRadius`) and highest (`higher origin.y`)** — starting with `Atik Yomin` at the core (`rank: 1`, `shellRadius: 0.9`, `origin: [0, 4.4, 0]`).
+- **Lesser-holy Partzufim surround (clothe) the holier ones (`larger shellRadius`) and step progressively lower (`lower origin.y`)** down to `Malchus` (`Arich Anpin` → `Abba` → `Imma` → `Zeir Anpin / Yaakov` → `Leah [arc_back, -Z]` → `Rachel / Malchus [arc_front, +Z]`).
+- Key fields:
+  - `id` (lowercase slug, unique)
+  - `name`, `hebrew`, `persona`
+  - `role`: `"supernal" | "mochin" | "zeir_anpin" | "nukva_back" | "nukva_front" | "custom"`
+  - `rank`: integer `1..30` (holiness/enclothing order — also drives the interactive "Peel Outer Garments" slider!)
+  - `orientation`: `"back" | "center" | "front" | "right" | "left"`
+  - `envelope`: `"cylinder" | "arc_back" | "arc_front" | "box"` (use `"cylinder"` for full surrounding garments, `"arc_back"` for rear `-Z` garments like Leah, `"arc_front"` for front `+Z` garments like Rachel/Malchus)
+  - `shellRadius` (number > 0): radial distance from the central core axis (`0.9` → `1.85` → `2.85` → `3.85` → `4.95` → `5.95` → `6.15`)
+  - `shellHeight` (number > 0): vertical height of the garment shell (`5.8`–`7.6`) so each garment overlaps and clothes the lower part of the holier Partzuf inside it
+  - `azimuthDeg` (number): angular direction (`0` = front `+Z`, `180` = back `-Z`, `+66` = right, `-66` = left) along which `populate_partzuf_sephirot` curves the 10 internal Sephirot on the shell
+  - `origin`: `[x, y, z]` (keep `[0, y, 0]` for concentric nesting!)
+  - `bounds`: `[width, height, depth]`, `color` (hex), `opacity` (`0.02..0.6`), `showFrame` (boolean)
+  - `enclothesIn`: optional `partzufim[].id` (*Hitlabshut* target)
+  - `sefirahRoot`, `description`, `sources` (`string[]`)
 
 Nodes belonging to a Partzuf set `partzufId: "<partzufId>"` and `sefirahRole: "keter" | "chochmah" | "binah" | "daat" | "chesed" | "gevurah" | "tiferet" | "netzach" | "hod" | "yesod" | "malchut"`.
 Inter-Partzuf edges set `fromPartzuf`, `toPartzuf`, `scope: "inter_partzuf" | "hitlabshut" | "zivug" | "achor_panim" | "intra_partzuf" | "general"`, and `kind: "hitlabshut" | "zivug_panim" | "zivug_achor" | "mochin_descent" | "emanation" | "path" | "axis" | "channel" | "reflection"`.

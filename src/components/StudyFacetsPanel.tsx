@@ -7,6 +7,9 @@ import type { Kab3DDocument, Kab3DFacet, Kab3DPartzuf } from "@/lib/dsl";
 interface StudyFacetsPanelProps {
   doc: Kab3DDocument;
   activeFacet: Kab3DFacet | null;
+  peelLevel: number;
+  maxPeelLevel: number;
+  onChangePeelLevel: (level: number) => void;
   onSelectFacet: (facet: Kab3DFacet | null) => void;
   onFocusPartzuf: (partzuf: Kab3DPartzuf) => void;
 }
@@ -14,6 +17,9 @@ interface StudyFacetsPanelProps {
 export default function StudyFacetsPanel({
   doc,
   activeFacet,
+  peelLevel,
+  maxPeelLevel,
+  onChangePeelLevel,
   onSelectFacet,
   onFocusPartzuf,
 }: StudyFacetsPanelProps) {
@@ -79,6 +85,33 @@ export default function StudyFacetsPanel({
           <ChevronLeft className="h-4 w-4" />
         </button>
       </div>
+
+      {/* Concentric Garment Peel Slider */}
+      {orderedPartzufim.length > 1 && (
+        <div className="border-b border-white/10 bg-obsidian-900/70 px-3 py-2.5">
+          <div className="flex items-center justify-between text-[10px]">
+            <span className="font-semibold uppercase tracking-wider text-gold-400">
+              Peel Outer Garments
+            </span>
+            <span className="text-stone-300">
+              {peelLevel} / {maxPeelLevel} layers
+            </span>
+          </div>
+          <input
+            type="range"
+            min={1}
+            max={maxPeelLevel}
+            step={1}
+            value={peelLevel}
+            onChange={(e) => onChangePeelLevel(Number(e.target.value))}
+            className="mt-1.5 w-full accent-gold-500"
+          />
+          <div className="mt-0.5 flex justify-between text-[9px] text-stone-400">
+            <span>Inner Core (Atik)</span>
+            <span>Outermost (Malchus)</span>
+          </div>
+        </div>
+      )}
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto p-3 space-y-2">

@@ -42,6 +42,7 @@ interface Kab3DViewportProps {
   selected: SelectedEntity;
   activeFacet: Kab3DFacet | null;
   activeView: Kab3DView | null;
+  peelLevel: number;
   onSelect: (entity: SelectedEntity) => void;
 }
 
@@ -130,6 +131,7 @@ export default function Kab3DViewport({
   selected,
   activeFacet,
   activeView,
+  peelLevel,
   onSelect,
 }: Kab3DViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -144,6 +146,9 @@ export default function Kab3DViewport({
 
   const activeFacetRef = useRef(activeFacet);
   activeFacetRef.current = activeFacet;
+
+  const peelLevelRef = useRef(peelLevel);
+  peelLevelRef.current = peelLevel;
 
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
@@ -403,46 +408,121 @@ export default function Kab3DViewport({
       worldsGroup.add(ring);
     }
 
-    // Build Partzuf Architectural Frames
+    // Build Partzuf Architectural Envelopes (Concentric Cylinders, Back/Front Arcs, or Boxes)
     interface PartzufFrameVisual {
       id: string;
-      lineMat: THREE.LineBasicMaterial;
+      rank: number;
+      group: THREE.Group;
+      lineMats: THREE.LineBasicMaterial[];
       fillMat: THREE.MeshBasicMaterial;
       baseOpacity: number;
     }
     const partzufVisuals: PartzufFrameVisual[] = [];
+    const partzufRankMap = new Map<string, number>();
 
     for (const partzuf of doc.partzufim) {
+      partzufRankMap.set(partzuf.id, partzuf.rank);
       if (!partzuf.showFrame) continue;
-      const boxGeo = new THREE.BoxGeometry(
-        partzuf.bounds[0],
-        partzuf.bounds[1],
-        partzuf.bounds[2]
-      );
-      const edgesGeo = new THREE.EdgesGeometry(boxGeo);
-      const lineMat = new THREE.LineBasicMaterial({
-        color: partzuf.color,
-        transparent: true,
-        opacity: Math.min(0.42, partzuf.opacity * 2.5),
-      });
-      const wireframeBox = new THREE.LineSegments(edgesGeo, lineMat);
-      wireframeBox.position.set(...partzuf.origin);
-      partzufFramesGroup.add(wireframeBox);
+
+      const pGroup = new THREE.Group();
+      pGroup.position.set(...partzuf.origin);
+      const lineMats: THREE.LineBasicMaterial[] = [];
 
       const fillMat = new THREE.MeshBasicMaterial({
         color: partzuf.color,
         transparent: true,
-        opacity: Math.min(0.045, partzuf.opacity * 0.28),
+        opacity: Math.min(0.055, partzuf.opacity * 0.36),
         side: THREE.DoubleSide,
         depthWrite: false,
       });
-      const fillBox = new THREE.Mesh(boxGeo, fillMat);
-      fillBox.position.set(...partzuf.origin);
-      partzufFramesGroup.add(fillBox);
 
+      const env = partzuf.envelope ?? "cylinder";
+      const r = partzuf.shellRadius ?? Math.max(partzuf.bounds[0], partzuf.bounds[2]) / 2;
+      const h = partzuf.shellHeight ?? partzuf.bounds[1];
+
+      if (env === "box") {
+        const boxGeo = new THREE.BoxGeometry(
+          partzuf.bounds[0],
+          partzuf.bounds[1],
+          partzuf.bounds[2]
+        );
+        const lineMat = new THREE.LineBasicMaterial({
+          color: partzuf.color,
+          transparent: true,
+          opacity: Math.min(0.42, partzuf.opacity * 2.5),
+        });
+        lineMats.push(lineMat);
+        pGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), lineMat));
+        pGroup.add(new THREE.Mesh(boxGeo, fillMat));
+      } else {
+        const arcLen = env === "cylinder" ? Math.PI * 2 : Math.PI * 0.82;
+        const thetaStart =
+          env === "arc_back"
+            ? Math.PI - arcLen / 2
+            : env === "arc_front"
+            ? -arcLen / 2
+            : 0;
+
+        // Open-ended concentric translucent shell wall
+        const cylGeo = new THREE.CylinderGeometry(
+          r,
+          r,
+          h,
+          env === "cylinder" ? 64 : 36,
+          1,
+          true,
+          thetaStart,
+          arcLen
+        );
+        pGroup.add(new THREE.Mesh(cylGeo, fillMat));
+
+        // Crisp top & bottom architectural rim arcs
+        const rimLineMat = new THREE.LineBasicMaterial({
+          color: partzuf.color,
+          transparent: true,
+          opacity: Math.min(0.55, partzuf.opacity * 3.2),
+        });
+        lineMats.push(rimLineMat);
+
+        const segs = env === "cylinder" ? 72 : 40;
+        for (const yOff of [h / 2, -h / 2]) {
+          const pts: THREE.Vector3[] = [];
+          for (let i = 0; i <= segs; i++) {
+            const ang = thetaStart + (i / segs) * arcLen;
+            pts.push(new THREE.Vector3(Math.sin(ang) * r, yOff, Math.cos(ang) * r));
+          }
+          const rimGeo = new THREE.BufferGeometry().setFromPoints(pts);
+          pGroup.add(new THREE.Line(rimGeo, rimLineMat));
+        }
+
+        // Subtle vertical meridian ribs (2 for arcs, 4 for full cylinders)
+        const ribMat = new THREE.LineBasicMaterial({
+          color: partzuf.color,
+          transparent: true,
+          opacity: Math.min(0.24, partzuf.opacity * 1.6),
+        });
+        lineMats.push(ribMat);
+        const ribAngles =
+          env === "cylinder"
+            ? [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2]
+            : [thetaStart, thetaStart + arcLen / 2, thetaStart + arcLen];
+        for (const ang of ribAngles) {
+          const rx = Math.sin(ang) * r;
+          const rz = Math.cos(ang) * r;
+          const ribGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(rx, h / 2, rz),
+            new THREE.Vector3(rx, -h / 2, rz),
+          ]);
+          pGroup.add(new THREE.Line(ribGeo, ribMat));
+        }
+      }
+
+      partzufFramesGroup.add(pGroup);
       partzufVisuals.push({
         id: partzuf.id,
-        lineMat,
+        rank: partzuf.rank,
+        group: pGroup,
+        lineMats,
         fillMat,
         baseOpacity: partzuf.opacity,
       });
@@ -753,7 +833,14 @@ export default function Kab3DViewport({
         (curLayers.showDepthAxis || Boolean(curFacet?.showDepthAxis));
       depthAxisGroup.visible = showDepth;
 
-      // Active facet highlight sets
+      // Active facet highlight sets + Garment Peel level
+      const maxRank = peelLevelRef.current;
+      const isPartzufPeeled = (pid?: string) => {
+        if (!pid) return false;
+        const r = partzufRankMap.get(pid);
+        return typeof r === "number" && r > maxRank;
+      };
+
       const hlPartzufs =
         curFacet && curFacet.highlightPartzufIds.length > 0
           ? new Set(curFacet.highlightPartzufIds)
@@ -763,23 +850,31 @@ export default function Kab3DViewport({
           ? new Set(curFacet.highlightEdgeScopes)
           : null;
 
-      // Update Partzuf frame opacity
+      // Update Partzuf shell visibility & opacity
       for (const pv of partzufVisuals) {
+        const peeled = pv.rank > maxRank;
+        pv.group.visible = !peeled;
+        if (peeled) continue;
         const active = !hlPartzufs || hlPartzufs.has(pv.id);
         const isSel = sel?.type === "partzuf" && sel.item.id === pv.id;
-        pv.lineMat.opacity = isSel
-          ? 0.8
-          : active
-          ? Math.min(0.42, pv.baseOpacity * 2.5)
-          : 0.08;
-        pv.fillMat.opacity = active ? Math.min(0.045, pv.baseOpacity * 0.28) : 0.01;
+        for (const lm of pv.lineMats) {
+          lm.opacity = isSel
+            ? 0.85
+            : active
+            ? Math.min(0.5, pv.baseOpacity * 3.0)
+            : 0.08;
+        }
+        pv.fillMat.opacity = active ? Math.min(0.055, pv.baseOpacity * 0.36) : 0.01;
       }
 
-      // Update Node opacity & selection scale
+      // Update Node visibility, opacity & selection scale
       for (const nv of nodeVisuals) {
+        const peeled = isPartzufPeeled(nv.node.partzufId);
+        nv.mesh.visible = !peeled;
+        if (peeled) continue;
         const active =
           !hlPartzufs || !nv.node.partzufId || hlPartzufs.has(nv.node.partzufId);
-        nv.mat.opacity = active ? nv.node.opacity : 0.14;
+        nv.mat.opacity = active ? nv.node.opacity : 0.12;
         const isSel = sel?.type === "node" && sel.item.id === nv.node.id;
         const targetScale = isSel ? 1.2 : 1.0;
         nv.mesh.scale.lerp(
@@ -788,16 +883,22 @@ export default function Kab3DViewport({
         );
       }
 
-      // Update Edge opacity
+      // Update Edge opacity & peel hiding
       for (const ev of edgeVisuals) {
         const e = ev.edge;
+        const peeled =
+          isPartzufPeeled(e.fromPartzuf) || isPartzufPeeled(e.toPartzuf);
+        if (peeled) {
+          ev.mat.opacity = 0;
+          continue;
+        }
         const partzufMatch =
           !hlPartzufs ||
           ((!e.fromPartzuf || hlPartzufs.has(e.fromPartzuf)) &&
             (!e.toPartzuf || hlPartzufs.has(e.toPartzuf)));
         const scopeMatch = !hlScopes || hlScopes.has(e.scope);
         const active = partzufMatch && scopeMatch;
-        ev.mat.opacity = active ? ev.baseOpacity : partzufMatch ? 0.14 : 0.06;
+        ev.mat.opacity = active ? ev.baseOpacity : partzufMatch ? 0.12 : 0.05;
       }
 
       for (const orb of animatedOrbitals) {
@@ -806,10 +907,14 @@ export default function Kab3DViewport({
 
       const showFlow = curLayers.animateFlow;
       for (const fp of flowParticles) {
+        const peeled =
+          isPartzufPeeled(fp.edge.fromPartzuf) ||
+          isPartzufPeeled(fp.edge.toPartzuf);
         const partzufMatch =
-          !hlPartzufs ||
-          ((!fp.edge.fromPartzuf || hlPartzufs.has(fp.edge.fromPartzuf)) &&
-            (!fp.edge.toPartzuf || hlPartzufs.has(fp.edge.toPartzuf)));
+          !peeled &&
+          (!hlPartzufs ||
+            ((!fp.edge.fromPartzuf || hlPartzufs.has(fp.edge.fromPartzuf)) &&
+              (!fp.edge.toPartzuf || hlPartzufs.has(fp.edge.toPartzuf))));
         fp.mesh.visible = showFlow && partzufMatch;
         if (!fp.mesh.visible) continue;
         fp.offset = (fp.offset + fp.speed * dt) % 1;
@@ -832,13 +937,15 @@ export default function Kab3DViewport({
         const nextLabels: ProjectedLabel[] = [];
 
         if (curLayers.showLabels) {
-          // 1. Partzuf headers
+          // 1. Partzuf headers placed cleanly at the top rim along each shell's azimuth
           for (const p of doc.partzufim) {
-            projectVec.set(
-              p.origin[0],
-              p.origin[1] + p.bounds[1] / 2 + 0.35,
-              p.origin[2]
-            );
+            if (p.rank > maxRank) continue;
+            const r = p.shellRadius ?? 0;
+            const h = p.shellHeight ?? p.bounds[1];
+            const az = ((p.azimuthDeg ?? 0) * Math.PI) / 180;
+            const lx = p.origin[0] + (r > 1.15 ? Math.sin(az) * r : 0);
+            const lz = p.origin[2] + (r > 1.15 ? Math.cos(az) * r : 0);
+            projectVec.set(lx, p.origin[1] + h / 2 + 0.35, lz);
             projectVec.project(camera);
             const visible = projectVec.z < 1 && projectVec.z > -1;
             const dimmed = Boolean(hlPartzufs && !hlPartzufs.has(p.id));
@@ -860,6 +967,7 @@ export default function Kab3DViewport({
           // 2. Node labels (smart LOD for 70-node Partzuf models)
           const hasPartzufim = doc.partzufim.length > 0;
           for (const node of doc.nodes) {
+            if (isPartzufPeeled(node.partzufId)) continue;
             const isSel = sel?.type === "node" && sel.item.id === node.id;
             const isPartzufNode = Boolean(node.partzufId);
             const inHighlight =

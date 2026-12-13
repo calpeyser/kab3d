@@ -192,6 +192,8 @@ const INTERNAL_TREE_PAIRS: [SefirahRole, SefirahRole][] = [
 
 /**
  * Helper to generate a complete 10-Sephirot sub-tree inside a Partzuf.
+ * When `partzuf.shellRadius` is set (and envelope != "box"), the 10 Sephirot
+ * distribute smoothly along the Partzuf's concentric garment shell (Hitlabshut).
  */
 export function buildPartzufTenSephirot(
   partzuf: Kab3DPartzuf,
@@ -211,6 +213,56 @@ export function buildPartzufTenSephirot(
       ? "panim"
       : "neutral");
 
+  const useConcentric =
+    typeof partzuf.shellRadius === "number" && partzuf.envelope !== "box";
+  const shellR = partzuf.shellRadius ?? 1.5;
+  const shellH = partzuf.shellHeight ?? 4.4 * s;
+  const azRad = ((partzuf.azimuthDeg ?? 0) * Math.PI) / 180;
+  // Angular pillar spread shrinks smoothly as radius increases so arc width stays balanced
+  const pillarAngleSpread = Math.min(0.55, Math.max(0.22, 1.15 / Math.max(shellR, 1.0)));
+
+  const computePos = (
+    offset: [number, number, number],
+    pillar: "right" | "center" | "left"
+  ): [number, number, number] => {
+    if (!useConcentric) {
+      return [
+        Number((partzuf.origin[0] + offset[0] * s).toFixed(3)),
+        Number((partzuf.origin[1] + offset[1] * s).toFixed(3)),
+        Number((partzuf.origin[2] + offset[2] * s).toFixed(3)),
+      ];
+    }
+
+    // Map template Y (-2..+2) into the Partzuf's concentric vertical span
+    const yNorm = offset[1] / 2.0; // -1..+1
+    const y = partzuf.origin[1] + yNorm * (shellH * 0.44);
+
+    // Innermost core (Atik Yomin, small radius) sits tightly around the central axis
+    if (shellR <= 1.15) {
+      return [
+        Number((partzuf.origin[0] + offset[0] * 0.48).toFixed(3)),
+        Number(y.toFixed(3)),
+        Number((partzuf.origin[2] + offset[2] * 0.45).toFixed(3)),
+      ];
+    }
+
+    const angle =
+      pillar === "right"
+        ? azRad + pillarAngleSpread
+        : pillar === "left"
+        ? azRad - pillarAngleSpread
+        : azRad;
+    // Slight radial protrusion for Center Pillar (Tiferet / Yesod)
+    const r = shellR + (pillar === "center" ? 0.08 : 0);
+    const x = partzuf.origin[0] + Math.sin(angle) * r;
+    const z = partzuf.origin[2] + Math.cos(angle) * r;
+    return [Number(x.toFixed(3)), Number(y.toFixed(3)), Number(z.toFixed(3))];
+  };
+
+  const nodeRadius = useConcentric
+    ? Number((0.23 * Math.max(0.85, Math.min(1.15, s))).toFixed(3))
+    : Number((0.24 * Math.max(0.7, Math.min(1.4, s))).toFixed(3));
+
   const nodes: Kab3DNode[] = TEN_SEPHIROT_TEMPLATE.map((t) => ({
     id: `${partzuf.id}-${t.role}`,
     name: `${t.name}`,
@@ -220,12 +272,8 @@ export function buildPartzufTenSephirot(
     partzufId: partzuf.id,
     sefirahRole: t.role,
     aspect,
-    position: [
-      Number((partzuf.origin[0] + t.offset[0] * s).toFixed(3)),
-      Number((partzuf.origin[1] + t.offset[1] * s).toFixed(3)),
-      Number((partzuf.origin[2] + t.offset[2] * s).toFixed(3)),
-    ],
-    radius: Number((0.24 * Math.max(0.7, Math.min(1.4, s))).toFixed(3)),
+    position: computePos(t.offset, t.pillar),
+    radius: nodeRadius,
     geometry: t.geometry,
     color: opts?.colorTint ?? t.color,
     emissive: t.emissive,
@@ -253,12 +301,8 @@ export function buildPartzufTenSephirot(
       partzufId: partzuf.id,
       sefirahRole: "daat",
       aspect,
-      position: [
-        partzuf.origin[0],
-        Number((partzuf.origin[1] + 1.05 * s).toFixed(3)),
-        Number((partzuf.origin[2] + 0.22 * s).toFixed(3)),
-      ],
-      radius: Number((0.2 * Math.max(0.7, Math.min(1.4, s))).toFixed(3)),
+      position: computePos([0, 1.05, 0.22], "center"),
+      radius: Number((nodeRadius * 0.88).toFixed(3)),
       geometry: "crystal",
       color: "#9c94b8",
       emissive: "#3e3952",
@@ -291,8 +335,8 @@ export function buildPartzufTenSephirot(
     curve: "straight",
     curveOffset: [0, 0, 0],
     color: partzuf.color,
-    radius: Number((0.018 * Math.max(0.75, Math.min(1.25, s))).toFixed(3)),
-    opacity: 0.45,
+    radius: Number((0.016 * Math.max(0.8, Math.min(1.2, s))).toFixed(3)),
+    opacity: 0.42,
     dashed: false,
     flowSpeed: 0.35,
     description: `Internal channel from ${fromRole} to ${toRole} inside ${partzuf.name}.`,

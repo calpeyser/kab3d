@@ -59,6 +59,14 @@ export default function Kab3DStudio({
   const [activeFacet, setActiveFacet] = useState<Kab3DFacet | null>(
     () => initialDoc.facets[0] ?? null
   );
+  const maxPeelLevel = Math.max(
+    1,
+    ...initialDoc.partzufim.map((p) => p.rank),
+    ...doc.partzufim.map((p) => p.rank)
+  );
+  const [peelLevel, setPeelLevel] = useState<number>(() =>
+    Math.max(1, ...initialDoc.partzufim.map((p) => p.rank))
+  );
 
   const [rightOpen, setRightOpen] = useState(true);
   const [rightTab, setRightTab] = useState<"chat" | "dsl">("chat");
@@ -145,6 +153,7 @@ export default function Kab3DStudio({
         const loadedDoc = data.doc as Kab3DDocument;
         pushDocument(loadedDoc);
         setActiveFacet(loadedDoc.facets?.[0] ?? null);
+        setPeelLevel(Math.max(1, ...loadedDoc.partzufim.map((p) => p.rank)));
         const firstView = loadedDoc.views?.[0] ?? null;
         setActiveView(firstView);
         const url = new URL(window.location.href);
@@ -223,11 +232,19 @@ export default function Kab3DStudio({
 
   const handleFocusPartzuf = (partzuf: Kab3DPartzuf) => {
     setSelected({ type: "partzuf", item: partzuf });
-    const zSign = partzuf.orientation === "back" ? -1 : 1;
+    if (partzuf.rank > peelLevel) setPeelLevel(partzuf.rank);
+    const r = partzuf.shellRadius ?? 0;
+    const az = ((partzuf.azimuthDeg ?? 0) * Math.PI) / 180;
+    const targetPos: [number, number, number] = [
+      partzuf.origin[0] + (r > 1.15 ? Math.sin(az) * r * 0.5 : 0),
+      partzuf.origin[1],
+      partzuf.origin[2] + (r > 1.15 ? Math.cos(az) * r * 0.5 : 0),
+    ];
+    const dist = Math.max(8.5, r + 6.5);
     const camPos: [number, number, number] = [
-      partzuf.origin[0] + 4.2,
-      partzuf.origin[1] + 0.4,
-      partzuf.origin[2] + 7.2 * zSign,
+      Number((Math.sin(az + 0.35) * dist).toFixed(2)),
+      Number((partzuf.origin[1] + 1.8).toFixed(2)),
+      Number((Math.cos(az + 0.35) * dist).toFixed(2)),
     ];
     setActiveFacet({
       id: `focus-${partzuf.id}`,
@@ -239,7 +256,7 @@ export default function Kab3DStudio({
       studyNotes: partzuf.sources.length
         ? [`Sources: ${partzuf.sources.join(" • ")}`]
         : [],
-      camera: { position: camPos, target: partzuf.origin },
+      camera: { position: camPos, target: targetPos },
       highlightPartzufIds: [partzuf.id],
       highlightNodeIds: [],
       highlightEdgeScopes: [],
@@ -387,7 +404,17 @@ export default function Kab3DStudio({
         <StudyFacetsPanel
           doc={doc}
           activeFacet={activeFacet}
-          onSelectFacet={(facet) => setActiveFacet(facet ? { ...facet } : null)}
+          peelLevel={peelLevel}
+          maxPeelLevel={maxPeelLevel}
+          onChangePeelLevel={setPeelLevel}
+          onSelectFacet={(facet) => {
+            if (facet) {
+              setPeelLevel(maxPeelLevel);
+              setActiveFacet({ ...facet });
+            } else {
+              setActiveFacet(null);
+            }
+          }}
           onFocusPartzuf={handleFocusPartzuf}
         />
 
@@ -399,6 +426,7 @@ export default function Kab3DStudio({
             selected={selected}
             activeFacet={activeFacet}
             activeView={activeView}
+            peelLevel={peelLevel}
             onSelect={setSelected}
           />
 

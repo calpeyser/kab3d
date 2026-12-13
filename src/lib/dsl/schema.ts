@@ -105,6 +105,14 @@ export const PartzufOrientationSchema = z.enum([
 ]);
 export type PartzufOrientation = z.infer<typeof PartzufOrientationSchema>;
 
+export const PartzufEnvelopeSchema = z.enum([
+  "cylinder",
+  "arc_back",
+  "arc_front",
+  "box",
+]);
+export type PartzufEnvelope = z.infer<typeof PartzufEnvelopeSchema>;
+
 export const Kab3DPartzufSchema = z.object({
   id: z
     .string()
@@ -116,6 +124,10 @@ export const Kab3DPartzufSchema = z.object({
   role: PartzufRoleSchema.default("custom"),
   rank: z.number().int().min(1).max(30).default(1),
   orientation: PartzufOrientationSchema.default("center"),
+  envelope: PartzufEnvelopeSchema.default("cylinder"),
+  shellRadius: z.number().positive().optional(),
+  shellHeight: z.number().positive().optional(),
+  azimuthDeg: z.number().default(0),
   origin: Vec3Schema,
   bounds: Vec3Schema.default([2.6, 4.4, 1.4]),
   color: HexColorSchema.default("#b89b5e"),
