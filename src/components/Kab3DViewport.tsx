@@ -9,7 +9,9 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import type {
   Kab3DDocument,
   Kab3DEdge,
+  Kab3DFacet,
   Kab3DNode,
+  Kab3DPartzuf,
   Kab3DView,
   NodeGeometry,
 } from "@/lib/dsl";
@@ -17,6 +19,9 @@ import type {
 export interface ViewportLayers {
   showLabels: boolean;
   showHebrew: boolean;
+  showPartzufFrames: boolean;
+  showInternalLabels: boolean;
+  showDepthAxis: boolean;
   showPillars: boolean;
   showWorlds: boolean;
   showGroups: boolean;
@@ -28,26 +33,30 @@ export interface ViewportLayers {
 export type SelectedEntity =
   | { type: "node"; item: Kab3DNode }
   | { type: "edge"; item: Kab3DEdge }
+  | { type: "partzuf"; item: Kab3DPartzuf }
   | null;
 
 interface Kab3DViewportProps {
   doc: Kab3DDocument;
   layers: ViewportLayers;
   selected: SelectedEntity;
+  activeFacet: Kab3DFacet | null;
   activeView: Kab3DView | null;
   onSelect: (entity: SelectedEntity) => void;
 }
 
 interface ProjectedLabel {
   id: string;
-  kind: "node" | "edge" | "annotation";
+  kind: "node" | "edge" | "annotation" | "partzuf" | "axis";
   x: number;
   y: number;
   visible: boolean;
   title: string;
+  subtitle?: string;
   hebrew: string;
   color: string;
   isSelected: boolean;
+  dimmed?: boolean;
 }
 
 function createNodeGeometry(kind: NodeGeometry, radius: number): THREE.BufferGeometry {
@@ -68,7 +77,7 @@ function createNodeGeometry(kind: NodeGeometry, radius: number): THREE.BufferGeo
     case "ringed_sphere":
     case "sphere":
     default:
-      return new THREE.SphereGeometry(radius, 48, 48);
+      return new THREE.SphereGeometry(radius, 40, 40);
   }
 }
 
@@ -119,6 +128,7 @@ export default function Kab3DViewport({
   doc,
   layers,
   selected,
+  activeFacet,
   activeView,
   onSelect,
 }: Kab3DViewportProps) {
@@ -131,6 +141,9 @@ export default function Kab3DViewport({
 
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
+
+  const activeFacetRef = useRef(activeFacet);
+  activeFacetRef.current = activeFacet;
 
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
@@ -147,19 +160,35 @@ export default function Kab3DViewport({
 
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
+  const lastDocIdRef = useRef<string | null>(null);
 
+  // Smooth camera glide on activeView change
   useEffect(() => {
     if (!activeView || !cameraRef.current || !controlsRef.current) return;
     tweenRef.current = {
       active: true,
       startTime: performance.now(),
-      duration: 750,
+      duration: 780,
       fromPos: cameraRef.current.position.clone(),
       toPos: new THREE.Vector3(...activeView.position),
       fromTarget: controlsRef.current.target.clone(),
       toTarget: new THREE.Vector3(...activeView.target),
     };
   }, [activeView]);
+
+  // Smooth camera glide when switching study facets
+  useEffect(() => {
+    if (!activeFacet || !cameraRef.current || !controlsRef.current) return;
+    tweenRef.current = {
+      active: true,
+      startTime: performance.now(),
+      duration: 820,
+      fromPos: cameraRef.current.position.clone(),
+      toPos: new THREE.Vector3(...activeFacet.camera.position),
+      fromTarget: controlsRef.current.target.clone(),
+      toTarget: new THREE.Vector3(...activeFacet.camera.target),
+    };
+  }, [activeFacet]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -173,12 +202,13 @@ export default function Kab3DViewport({
     if (doc.scene.fogDensity > 0) {
       scene.fog = new THREE.FogExp2(
         doc.scene.fogColor,
-        Math.min(doc.scene.fogDensity, 0.016)
+        Math.min(doc.scene.fogDensity, 0.014)
       );
     }
 
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 200);
-    if (cameraRef.current) {
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 240);
+    const sameDoc = lastDocIdRef.current === doc.metadata.id;
+    if (sameDoc && cameraRef.current) {
       camera.position.copy(cameraRef.current.position);
     } else {
       camera.position.set(...doc.scene.initialCamera.position);
@@ -192,19 +222,17 @@ export default function Kab3DViewport({
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
+    renderer.toneMappingExposure = 1.02;
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
-    // Subtle optional bloom (only active when user enables it in Display Layers)
     const composer = new EffectComposer(renderer);
-    const renderPass = new RenderPass(scene, camera);
-    composer.addPass(renderPass);
+    composer.addPass(new RenderPass(scene, camera));
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      Math.min(doc.scene.bloomStrength, 0.28),
+      Math.min(doc.scene.bloomStrength, 0.25),
       0.4,
-      0.65
+      0.68
     );
     composer.addPass(bloomPass);
 
@@ -212,41 +240,41 @@ export default function Kab3DViewport({
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.minDistance = 2.5;
-    controls.maxDistance = 48;
-    if (controlsRef.current) {
+    controls.maxDistance = 68;
+    if (sameDoc && controlsRef.current) {
       controls.target.copy(controlsRef.current.target);
     } else {
       controls.target.set(...doc.scene.initialCamera.target);
     }
     controls.update();
     controlsRef.current = controls;
+    lastDocIdRef.current = doc.metadata.id;
 
-    // Warm, balanced gallery/studio lighting (replaces sci-fi colored point lights)
+    // Balanced museum/architectural studio lighting
     const hemiLight = new THREE.HemisphereLight(
       0xf6f1e7,
       0x1e222d,
-      Math.max(0.85, doc.scene.ambientLight)
+      Math.max(0.9, doc.scene.ambientLight)
     );
     scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(0xfff6e5, 1.45);
-    keyLight.position.set(7, 12, 10);
+    keyLight.position.set(10, 16, 14);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xd6dfed, 0.55);
-    fillLight.position.set(-9, 2, 7);
+    const fillLight = new THREE.DirectionalLight(0xd6dfed, 0.6);
+    fillLight.position.set(-12, 4, 8);
     scene.add(fillLight);
 
-    const backLight = new THREE.DirectionalLight(0xe5d8c0, 0.45);
-    backLight.position.set(0, -6, -10);
+    const backLight = new THREE.DirectionalLight(0xe5d8c0, 0.55);
+    backLight.position.set(0, -6, -14);
     scene.add(backLight);
 
-    // Optional understated dust/stars only if explicitly enabled in DSL
     if (doc.scene.stars) {
-      const starCount = 320;
+      const starCount = 300;
       const positions = new Float32Array(starCount * 3);
       for (let i = 0; i < starCount; i++) {
-        const r = 30 + Math.random() * 55;
+        const r = 35 + Math.random() * 55;
         const theta = Math.random() * Math.PI * 2;
         const phi = Math.acos(2 * Math.random() - 1);
         positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
@@ -259,29 +287,72 @@ export default function Kab3DViewport({
         size: 0.08,
         color: 0xd8d2c5,
         transparent: true,
-        opacity: 0.28,
+        opacity: 0.25,
         depthWrite: false,
       });
       scene.add(new THREE.Points(starGeo, starMat));
     }
 
     if (doc.scene.showGrid) {
-      const grid = new THREE.GridHelper(18, 18, 0x2b303d, 0x1b1f29);
-      grid.position.y = -5.5;
+      const grid = new THREE.GridHelper(22, 22, 0x2b303d, 0x1b1f29);
+      grid.position.y = -9.5;
       scene.add(grid);
     }
 
-    // Layer Groups
     const pillarsGroup = new THREE.Group();
     const worldsGroup = new THREE.Group();
     const groupsGroup = new THREE.Group();
-    scene.add(pillarsGroup, worldsGroup, groupsGroup);
+    const partzufFramesGroup = new THREE.Group();
+    const depthAxisGroup = new THREE.Group();
+    scene.add(
+      pillarsGroup,
+      worldsGroup,
+      groupsGroup,
+      partzufFramesGroup,
+      depthAxisGroup
+    );
 
-    // Build Pillars — fine architectural drafting lines
+    // Back-to-Front Depth Axis guide (-Z Achorayim <-> +Z Panim)
+    const zaPartzuf = doc.partzufim.find((p) => p.role === "zeir_anpin");
+    const depthAxisY = zaPartzuf ? zaPartzuf.origin[1] : -4.6;
+    const axisPts = [
+      new THREE.Vector3(0, depthAxisY, -5.8),
+      new THREE.Vector3(0, depthAxisY, 5.8),
+    ];
+    const axisLineGeo = new THREE.BufferGeometry().setFromPoints(axisPts);
+    const axisLineMat = new THREE.LineDashedMaterial({
+      color: 0xb89b5e,
+      dashSize: 0.24,
+      gapSize: 0.16,
+      transparent: true,
+      opacity: 0.65,
+    });
+    const axisLine = new THREE.Line(axisLineGeo, axisLineMat);
+    axisLine.computeLineDistances();
+    depthAxisGroup.add(axisLine);
+
+    const arrowConeGeo = new THREE.ConeGeometry(0.14, 0.36, 12);
+    const frontCone = new THREE.Mesh(
+      arrowConeGeo,
+      new THREE.MeshBasicMaterial({ color: 0x69a6b8 })
+    );
+    frontCone.rotation.x = Math.PI / 2;
+    frontCone.position.set(0, depthAxisY, 5.8);
+    depthAxisGroup.add(frontCone);
+
+    const backCone = new THREE.Mesh(
+      arrowConeGeo,
+      new THREE.MeshBasicMaterial({ color: 0x9d7eb0 })
+    );
+    backCone.rotation.x = -Math.PI / 2;
+    backCone.position.set(0, depthAxisY, -5.8);
+    depthAxisGroup.add(backCone);
+
+    // Build Pillars
     const yValues = doc.nodes.map((n) => n.position[1]);
-    const minY = yValues.length ? Math.min(...yValues) - 1.6 : -6;
-    const maxY = yValues.length ? Math.max(...yValues) + 1.6 : 6;
-    const pillarHeight = Math.max(9, maxY - minY);
+    const minY = yValues.length ? Math.min(...yValues) - 1.8 : -8;
+    const maxY = yValues.length ? Math.max(...yValues) + 1.8 : 8;
+    const pillarHeight = Math.max(10, maxY - minY);
     const pillarCenterY = (minY + maxY) / 2;
 
     for (const pillar of doc.pillars) {
@@ -290,7 +361,7 @@ export default function Kab3DViewport({
       const mat = new THREE.MeshBasicMaterial({
         color: pillar.color,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.18,
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(geo, mat);
@@ -298,14 +369,14 @@ export default function Kab3DViewport({
       pillarsGroup.add(mesh);
     }
 
-    // Build Worlds — delicate antique astrolabe / drafting rings
+    // Build Worlds
     for (const world of doc.worlds) {
       if (!world.visible) continue;
       const discGeo = new THREE.CircleGeometry(world.radius, 72);
       const discMat = new THREE.MeshBasicMaterial({
         color: world.color,
         transparent: true,
-        opacity: Math.min(0.045, world.opacity * 0.25),
+        opacity: Math.min(0.04, world.opacity * 0.25),
         side: THREE.DoubleSide,
         depthWrite: false,
       });
@@ -315,7 +386,7 @@ export default function Kab3DViewport({
       worldsGroup.add(disc);
 
       const ringGeo = new THREE.RingGeometry(
-        world.radius - 0.022,
+        world.radius - 0.024,
         world.radius,
         96
       );
@@ -332,10 +403,55 @@ export default function Kab3DViewport({
       worldsGroup.add(ring);
     }
 
+    // Build Partzuf Architectural Frames
+    interface PartzufFrameVisual {
+      id: string;
+      lineMat: THREE.LineBasicMaterial;
+      fillMat: THREE.MeshBasicMaterial;
+      baseOpacity: number;
+    }
+    const partzufVisuals: PartzufFrameVisual[] = [];
+
+    for (const partzuf of doc.partzufim) {
+      if (!partzuf.showFrame) continue;
+      const boxGeo = new THREE.BoxGeometry(
+        partzuf.bounds[0],
+        partzuf.bounds[1],
+        partzuf.bounds[2]
+      );
+      const edgesGeo = new THREE.EdgesGeometry(boxGeo);
+      const lineMat = new THREE.LineBasicMaterial({
+        color: partzuf.color,
+        transparent: true,
+        opacity: Math.min(0.42, partzuf.opacity * 2.5),
+      });
+      const wireframeBox = new THREE.LineSegments(edgesGeo, lineMat);
+      wireframeBox.position.set(...partzuf.origin);
+      partzufFramesGroup.add(wireframeBox);
+
+      const fillMat = new THREE.MeshBasicMaterial({
+        color: partzuf.color,
+        transparent: true,
+        opacity: Math.min(0.045, partzuf.opacity * 0.28),
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const fillBox = new THREE.Mesh(boxGeo, fillMat);
+      fillBox.position.set(...partzuf.origin);
+      partzufFramesGroup.add(fillBox);
+
+      partzufVisuals.push({
+        id: partzuf.id,
+        lineMat,
+        fillMat,
+        baseOpacity: partzuf.opacity,
+      });
+    }
+
     const nodeMap = new Map<string, Kab3DNode>();
     for (const n of doc.nodes) nodeMap.set(n.id, n);
 
-    // Build Group Hulls — subtle parchment-like geometric planes
+    // Build Group Hulls
     for (const group of doc.groups) {
       if (!group.showHull || group.nodeIds.length < 3) continue;
       const pts = group.nodeIds
@@ -355,29 +471,18 @@ export default function Kab3DViewport({
           depthWrite: false,
         });
         groupsGroup.add(new THREE.Mesh(triGeo, triMat));
-      } else if (pts.length > 3) {
-        const center = new THREE.Vector3();
-        pts.forEach((p) => center.add(p));
-        center.divideScalar(pts.length);
-        const maxDist = Math.max(...pts.map((p) => p.distanceTo(center))) + 0.8;
-        const hullGeo = new THREE.SphereGeometry(maxDist, 24, 24);
-        const hullMat = new THREE.MeshBasicMaterial({
-          color: group.color,
-          transparent: true,
-          opacity: Math.min(0.08, group.opacity * 0.45),
-          wireframe: true,
-          depthWrite: false,
-        });
-        const hull = new THREE.Mesh(hullGeo, hullMat);
-        hull.position.copy(center);
-        groupsGroup.add(hull);
       }
     }
 
-    // Build Nodes — tactile carved mineral / ceramic / satin-brass aesthetic
+    // Build Nodes
     const interactiveMeshes: THREE.Object3D[] = [];
     const animatedOrbitals: { mesh: THREE.Object3D; speed: number }[] = [];
-    const nodeMeshes = new Map<string, THREE.Mesh>();
+    interface NodeVisual {
+      node: Kab3DNode;
+      mesh: THREE.Mesh;
+      mat: THREE.MeshStandardMaterial;
+    }
+    const nodeVisuals: NodeVisual[] = [];
 
     for (const node of doc.nodes) {
       const nodeGroup = new THREE.Group();
@@ -387,11 +492,10 @@ export default function Kab3DViewport({
       const mat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(node.color),
         emissive: new THREE.Color(node.emissive),
-        // Restrained internal warmth instead of sci-fi neon glow
         emissiveIntensity: Math.min(0.22, node.emissiveIntensity * 0.28),
         roughness: 0.46,
         metalness: 0.14,
-        transparent: node.opacity < 1 || node.wireframe,
+        transparent: true,
         opacity: node.opacity,
         wireframe: node.wireframe,
       });
@@ -400,13 +504,12 @@ export default function Kab3DViewport({
       mesh.userData = { entityType: "node", id: node.id };
       nodeGroup.add(mesh);
       interactiveMeshes.push(mesh);
-      nodeMeshes.set(node.id, mesh);
+      nodeVisuals.push({ node, mesh, mat });
 
-      // Delicate brass/hairline rings (only subtle slow drift)
       const rings =
         node.orbitals.length > 0
           ? node.orbitals
-          : node.geometry === "ringed_sphere"
+          : node.geometry === "ringed_sphere" && !node.partzufId
           ? [
               {
                 radius: node.radius * 1.38,
@@ -424,14 +527,14 @@ export default function Kab3DViewport({
           orb.radius,
           Math.min(orb.tube, 0.013),
           14,
-          80
+          72
         );
         const orbMat = new THREE.MeshStandardMaterial({
           color: orb.color,
           roughness: 0.45,
           metalness: 0.45,
           transparent: true,
-          opacity: Math.min(0.45, orb.opacity * 0.72),
+          opacity: Math.min(0.42, orb.opacity * 0.72),
         });
         const orbMesh = new THREE.Mesh(orbGeo, orbMat);
         orbMesh.rotation.set(orb.tilt[0], orb.tilt[1], orb.tilt[2]);
@@ -442,8 +545,16 @@ export default function Kab3DViewport({
       scene.add(nodeGroup);
     }
 
-    // Build Edges — refined architectural rods & hairline curves
+    // Build Edges
+    interface EdgeVisual {
+      edge: Kab3DEdge;
+      mat: THREE.Material & { opacity: number };
+      baseOpacity: number;
+    }
+    const edgeVisuals: EdgeVisual[] = [];
+
     interface FlowParticle {
+      edge: Kab3DEdge;
       mesh: THREE.Mesh;
       curve: THREE.Curve<THREE.Vector3>;
       speed: number;
@@ -452,7 +563,7 @@ export default function Kab3DViewport({
     }
     const flowParticles: FlowParticle[] = [];
     const edgeMidpoints = new Map<string, THREE.Vector3>();
-    const particleGeo = new THREE.SphereGeometry(0.048, 12, 12);
+    const particleGeo = new THREE.SphereGeometry(0.045, 10, 10);
 
     for (const edge of doc.edges) {
       const fromNode = nodeMap.get(edge.from);
@@ -464,49 +575,55 @@ export default function Kab3DViewport({
       const curve = buildEdgeCurve(fromPos, toPos, edge);
       edgeMidpoints.set(edge.id, curve.getPoint(0.5));
 
+      const isInter = edge.scope !== "intra_partzuf";
+
       if (edge.dashed) {
-        const pts = curve.getPoints(44);
+        const pts = curve.getPoints(40);
         const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+        const baseOpacity = Math.min(0.68, edge.opacity * 0.85);
         const lineMat = new THREE.LineDashedMaterial({
           color: edge.color,
-          dashSize: 0.18,
+          dashSize: 0.2,
           gapSize: 0.14,
           transparent: true,
-          opacity: Math.min(0.6, edge.opacity * 0.8),
+          opacity: baseOpacity,
         });
         const line = new THREE.Line(lineGeo, lineMat);
         line.computeLineDistances();
         line.userData = { entityType: "edge", id: edge.id };
         scene.add(line);
         interactiveMeshes.push(line);
+        edgeVisuals.push({ edge, mat: lineMat, baseOpacity });
       } else {
         const tubeGeo = new THREE.TubeGeometry(
           curve,
-          36,
-          Math.max(0.016, edge.radius * 0.68),
-          10,
+          isInter ? 32 : 12,
+          Math.max(0.014, edge.radius * (isInter ? 0.78 : 0.6)),
+          8,
           false
         );
+        const baseOpacity = Math.min(0.88, edge.opacity * 0.92);
         const tubeMat = new THREE.MeshStandardMaterial({
           color: new THREE.Color(edge.color),
           emissive: new THREE.Color(edge.color),
-          emissiveIntensity: edge.kind === "lightning" ? 0.35 : 0.08,
-          roughness: 0.55,
+          emissiveIntensity: isInter ? 0.14 : 0.05,
+          roughness: 0.52,
           metalness: 0.25,
           transparent: true,
-          opacity: Math.min(0.85, edge.opacity * 0.92),
+          opacity: baseOpacity,
         });
         const tube = new THREE.Mesh(tubeGeo, tubeMat);
         tube.userData = { entityType: "edge", id: edge.id };
         scene.add(tube);
         interactiveMeshes.push(tube);
+        edgeVisuals.push({ edge, mat: tubeMat, baseOpacity });
       }
 
-      if (edge.flowSpeed > 0) {
+      if (edge.flowSpeed > 0 && isInter) {
         const beadMat = new THREE.MeshBasicMaterial({
-          color: edge.kind === "lightning" ? "#f5e6c4" : edge.color,
+          color: edge.color,
           transparent: true,
-          opacity: 0.78,
+          opacity: 0.8,
         });
         const count = edge.direction === "bidirectional" ? 2 : 1;
         for (let i = 0; i < count; i++) {
@@ -516,9 +633,10 @@ export default function Kab3DViewport({
             (edge.direction === "bidirectional" && i === 1);
           scene.add(bead);
           flowParticles.push({
+            edge,
             mesh: bead,
             curve,
-            speed: edge.flowSpeed * 0.11,
+            speed: edge.flowSpeed * 0.12,
             offset: (i * 0.5 + Math.random() * 0.4) % 1,
             reverse,
           });
@@ -622,51 +740,143 @@ export default function Kab3DViewport({
 
       controls.update();
 
-      pillarsGroup.visible = layersRef.current.showPillars;
-      worldsGroup.visible = layersRef.current.showWorlds;
-      groupsGroup.visible = layersRef.current.showGroups;
+      const curLayers = layersRef.current;
+      const curFacet = activeFacetRef.current;
+      const sel = selectedRef.current;
+
+      pillarsGroup.visible = curLayers.showPillars;
+      worldsGroup.visible = curLayers.showWorlds;
+      groupsGroup.visible = curLayers.showGroups;
+      partzufFramesGroup.visible = curLayers.showPartzufFrames;
+      const showDepth =
+        doc.partzufim.some((p) => p.orientation === "back" || p.orientation === "front") &&
+        (curLayers.showDepthAxis || Boolean(curFacet?.showDepthAxis));
+      depthAxisGroup.visible = showDepth;
+
+      // Active facet highlight sets
+      const hlPartzufs =
+        curFacet && curFacet.highlightPartzufIds.length > 0
+          ? new Set(curFacet.highlightPartzufIds)
+          : null;
+      const hlScopes =
+        curFacet && curFacet.highlightEdgeScopes.length > 0
+          ? new Set(curFacet.highlightEdgeScopes)
+          : null;
+
+      // Update Partzuf frame opacity
+      for (const pv of partzufVisuals) {
+        const active = !hlPartzufs || hlPartzufs.has(pv.id);
+        const isSel = sel?.type === "partzuf" && sel.item.id === pv.id;
+        pv.lineMat.opacity = isSel
+          ? 0.8
+          : active
+          ? Math.min(0.42, pv.baseOpacity * 2.5)
+          : 0.08;
+        pv.fillMat.opacity = active ? Math.min(0.045, pv.baseOpacity * 0.28) : 0.01;
+      }
+
+      // Update Node opacity & selection scale
+      for (const nv of nodeVisuals) {
+        const active =
+          !hlPartzufs || !nv.node.partzufId || hlPartzufs.has(nv.node.partzufId);
+        nv.mat.opacity = active ? nv.node.opacity : 0.14;
+        const isSel = sel?.type === "node" && sel.item.id === nv.node.id;
+        const targetScale = isSel ? 1.2 : 1.0;
+        nv.mesh.scale.lerp(
+          new THREE.Vector3(targetScale, targetScale, targetScale),
+          0.14
+        );
+      }
+
+      // Update Edge opacity
+      for (const ev of edgeVisuals) {
+        const e = ev.edge;
+        const partzufMatch =
+          !hlPartzufs ||
+          ((!e.fromPartzuf || hlPartzufs.has(e.fromPartzuf)) &&
+            (!e.toPartzuf || hlPartzufs.has(e.toPartzuf)));
+        const scopeMatch = !hlScopes || hlScopes.has(e.scope);
+        const active = partzufMatch && scopeMatch;
+        ev.mat.opacity = active ? ev.baseOpacity : partzufMatch ? 0.14 : 0.06;
+      }
 
       for (const orb of animatedOrbitals) {
         orb.mesh.rotation.z += orb.speed * dt;
       }
 
-      const sel = selectedRef.current;
-      nodeMeshes.forEach((mesh, id) => {
-        const isSel = sel?.type === "node" && sel.item.id === id;
-        const targetScale = isSel ? 1.12 : 1.0;
-        mesh.scale.lerp(
-          new THREE.Vector3(targetScale, targetScale, targetScale),
-          0.12
-        );
-      });
-
-      const showFlow = layersRef.current.animateFlow;
+      const showFlow = curLayers.animateFlow;
       for (const fp of flowParticles) {
-        fp.mesh.visible = showFlow;
-        if (!showFlow) continue;
+        const partzufMatch =
+          !hlPartzufs ||
+          ((!fp.edge.fromPartzuf || hlPartzufs.has(fp.edge.fromPartzuf)) &&
+            (!fp.edge.toPartzuf || hlPartzufs.has(fp.edge.toPartzuf)));
+        fp.mesh.visible = showFlow && partzufMatch;
+        if (!fp.mesh.visible) continue;
         fp.offset = (fp.offset + fp.speed * dt) % 1;
         const u = fp.reverse ? 1 - fp.offset : fp.offset;
         fp.curve.getPointAt(u, fp.mesh.position);
       }
 
-      if (layersRef.current.enableBloom) {
-        bloomPass.strength = Math.min(doc.scene.bloomStrength, 0.28);
+      if (curLayers.enableBloom) {
+        bloomPass.strength = Math.min(doc.scene.bloomStrength, 0.25);
         composer.render();
       } else {
         renderer.render(scene, camera);
       }
 
+      // Project crisp 2D labels
       labelFrameCounter++;
       if (labelFrameCounter % 2 === 0 && container) {
         const w = container.clientWidth;
         const h = container.clientHeight;
         const nextLabels: ProjectedLabel[] = [];
 
-        if (layersRef.current.showLabels) {
+        if (curLayers.showLabels) {
+          // 1. Partzuf headers
+          for (const p of doc.partzufim) {
+            projectVec.set(
+              p.origin[0],
+              p.origin[1] + p.bounds[1] / 2 + 0.35,
+              p.origin[2]
+            );
+            projectVec.project(camera);
+            const visible = projectVec.z < 1 && projectVec.z > -1;
+            const dimmed = Boolean(hlPartzufs && !hlPartzufs.has(p.id));
+            nextLabels.push({
+              id: `partzuf:${p.id}`,
+              kind: "partzuf",
+              x: (projectVec.x * 0.5 + 0.5) * w,
+              y: (-projectVec.y * 0.5 + 0.5) * h,
+              visible,
+              title: p.name,
+              subtitle: p.persona,
+              hebrew: p.hebrew,
+              color: p.color,
+              isSelected: sel?.type === "partzuf" && sel.item.id === p.id,
+              dimmed,
+            });
+          }
+
+          // 2. Node labels (smart LOD for 70-node Partzuf models)
+          const hasPartzufim = doc.partzufim.length > 0;
           for (const node of doc.nodes) {
+            const isSel = sel?.type === "node" && sel.item.id === node.id;
+            const isPartzufNode = Boolean(node.partzufId);
+            const inHighlight =
+              !hlPartzufs || !node.partzufId || hlPartzufs.has(node.partzufId);
+
+            const shouldShowNodeLabel =
+              !hasPartzufim ||
+              !isPartzufNode ||
+              isSel ||
+              curLayers.showInternalLabels ||
+              (Boolean(curFacet?.showInternalLabels) && inHighlight);
+
+            if (!shouldShowNodeLabel) continue;
+
             projectVec.set(
               node.position[0],
-              node.position[1] + node.radius + 0.34,
+              node.position[1] + node.radius + 0.24,
               node.position[2]
             );
             projectVec.project(camera);
@@ -680,10 +890,12 @@ export default function Kab3DViewport({
               title: node.name,
               hebrew: node.hebrew,
               color: node.color,
-              isSelected: sel?.type === "node" && sel.item.id === node.id,
+              isSelected: isSel,
+              dimmed: !inHighlight,
             });
           }
 
+          // 3. Annotations
           for (const ann of doc.annotations) {
             projectVec.set(...ann.position);
             projectVec.project(camera);
@@ -702,7 +914,37 @@ export default function Kab3DViewport({
           }
         }
 
-        if (layersRef.current.showPathLetters) {
+        // 4. Depth Axis Endpoint Labels (Back / Achorayim <-> Front / Panim)
+        if (showDepth) {
+          const backVec = new THREE.Vector3(0, depthAxisY - 0.35, -5.8).project(camera);
+          nextLabels.push({
+            id: "axis:back",
+            kind: "axis",
+            x: (backVec.x * 0.5 + 0.5) * w,
+            y: (-backVec.y * 0.5 + 0.5) * h,
+            visible: backVec.z < 1 && backVec.z > -1,
+            title: "BACK • ACHORAYIM (Leah)",
+            hebrew: "אחוריים",
+            color: "#9d7eb0",
+            isSelected: false,
+          });
+
+          const frontVec = new THREE.Vector3(0, depthAxisY - 0.35, 5.8).project(camera);
+          nextLabels.push({
+            id: "axis:front",
+            kind: "axis",
+            x: (frontVec.x * 0.5 + 0.5) * w,
+            y: (-frontVec.y * 0.5 + 0.5) * h,
+            visible: frontVec.z < 1 && frontVec.z > -1,
+            title: "FRONT • PANIM (Rachel / Malchus)",
+            hebrew: "פנים",
+            color: "#69a6b8",
+            isSelected: false,
+          });
+        }
+
+        // 5. Path Hebrew letters
+        if (curLayers.showPathLetters) {
           for (const edge of doc.edges) {
             if (!edge.hebrewLetter) continue;
             const mid = edgeMidpoints.get(edge.id);
@@ -745,7 +987,6 @@ export default function Kab3DViewport({
     <div className="relative h-full w-full overflow-hidden select-none">
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Understated classical projected labels */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         {labels.map((lbl) => {
           if (!lbl.visible) return null;
@@ -766,6 +1007,70 @@ export default function Kab3DViewport({
                   <div className="text-xs text-stone-400">{lbl.hebrew}</div>
                 )}
               </div>
+            );
+          }
+
+          if (lbl.kind === "axis") {
+            return (
+              <div
+                key={lbl.id}
+                style={{
+                  transform: `translate(-50%, 0%) translate(${lbl.x}px, ${lbl.y}px)`,
+                  borderColor: `${lbl.color}66`,
+                }}
+                className="absolute top-0 left-0 rounded-md border bg-stone-950/85 px-2 py-0.5 text-center backdrop-blur-sm"
+              >
+                <div
+                  className="whitespace-nowrap text-[10px] font-semibold tracking-wider"
+                  style={{ color: lbl.color }}
+                >
+                  {lbl.title}
+                </div>
+                {layers.showHebrew && (
+                  <div className="text-[10px] text-stone-400">{lbl.hebrew}</div>
+                )}
+              </div>
+            );
+          }
+
+          if (lbl.kind === "partzuf") {
+            const pId = lbl.id.replace("partzuf:", "");
+            const pObj = doc.partzufim.find((p) => p.id === pId);
+            return (
+              <button
+                key={lbl.id}
+                type="button"
+                onClick={() => pObj && onSelect({ type: "partzuf", item: pObj })}
+                style={{
+                  transform: `translate(-50%, -100%) translate(${lbl.x}px, ${lbl.y}px)`,
+                  opacity: lbl.dimmed ? 0.25 : 1,
+                }}
+                className={`pointer-events-auto absolute top-0 left-0 flex flex-col items-center rounded-md border px-2.5 py-1 transition ${
+                  lbl.isSelected
+                    ? "border-gold-400 bg-stone-900/95 shadow-lg"
+                    : "border-stone-700/70 bg-stone-950/78 hover:border-gold-500/60 hover:bg-stone-900/90"
+                }`}
+              >
+                <div className="flex items-center gap-1.5 whitespace-nowrap">
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: lbl.color }}
+                  />
+                  <span className="font-serif text-[11px] font-semibold tracking-wide text-stone-100">
+                    {lbl.title}
+                  </span>
+                  {layers.showHebrew && lbl.hebrew && (
+                    <span className="text-[11px] text-stone-300">
+                      {lbl.hebrew}
+                    </span>
+                  )}
+                </div>
+                {lbl.subtitle && (
+                  <span className="whitespace-nowrap text-[9px] text-stone-400">
+                    {lbl.subtitle}
+                  </span>
+                )}
+              </button>
             );
           }
 
@@ -803,20 +1108,21 @@ export default function Kab3DViewport({
               onClick={() => nodeObj && onSelect({ type: "node", item: nodeObj })}
               style={{
                 transform: `translate(-50%, -100%) translate(${lbl.x}px, ${lbl.y}px)`,
+                opacity: lbl.dimmed ? 0.2 : 1,
               }}
-              className={`pointer-events-auto absolute top-0 left-0 flex flex-col items-center rounded px-2 py-0.5 transition ${
+              className={`pointer-events-auto absolute top-0 left-0 flex flex-col items-center rounded px-1.5 py-0.5 transition ${
                 lbl.isSelected
-                  ? "bg-stone-900/90 ring-1 ring-gold-400/70"
+                  ? "bg-stone-900/92 ring-1 ring-gold-400/75"
                   : isHovered
-                  ? "bg-stone-900/80 ring-1 ring-stone-500/40"
-                  : "bg-stone-950/40 hover:bg-stone-900/70"
+                  ? "bg-stone-900/85 ring-1 ring-stone-500/50"
+                  : "bg-stone-950/55 hover:bg-stone-900/80"
               }`}
             >
-              <span className="whitespace-nowrap font-serif text-[11px] font-medium tracking-wide text-stone-100">
+              <span className="whitespace-nowrap font-serif text-[10px] font-medium tracking-wide text-stone-100">
                 {lbl.title}
               </span>
               {layers.showHebrew && lbl.hebrew && (
-                <span className="text-[11px] leading-tight text-stone-300">
+                <span className="text-[10px] leading-tight text-stone-300">
                   {lbl.hebrew}
                 </span>
               )}

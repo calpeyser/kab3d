@@ -21,10 +21,9 @@ interface ChatPanelProps {
 }
 
 const STARTER_PROMPTS = [
-  "Expand this into the full 10 Sephirot with Keter, Chochmah, Binah, and translucent Da'at above Chesed and Gevurah.",
-  "Highlight the Lightning Flash (Kav HaMiddah) descending from Chesed through Malchut in luminous gold.",
-  "Add the 7 Sefirat HaOmer sub-sephirot orbiting around Tiferet.",
-  "Rearrange the Seven Sephirot into concentric 3D Igulim rings centered around Malchut.",
+  "Add Partzufim Yisrael Saba (right) and Tevunah (left) between Abba/Imma and Zeir Anpin with their full 10 Sephirot.",
+  "Add detailed Hitlabshut connections from Arich Anpin's Chesed, Gevurah, and Tiferet into Zeir Anpin's Mochin.",
+  "Create a new Study Facet focusing specifically on how Imma nourishes Leah in the back and Zeir Anpin in the center.",
 ];
 
 export default function ChatPanel({

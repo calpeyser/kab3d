@@ -20,8 +20,10 @@ import {
 } from "lucide-react";
 import {
   Kab3DDocument,
+  Kab3DFacet,
+  Kab3DPartzuf,
   Kab3DView,
-  PRESET_SEVEN_SEPHIROT,
+  PRESET_ATZILUT_PARTZUFIM,
 } from "@/lib/dsl";
 import type { StoredStructureSummary } from "@/lib/storage";
 import Kab3DViewport, {
@@ -31,6 +33,7 @@ import Kab3DViewport, {
 import InspectorCard from "./InspectorCard";
 import ChatPanel from "./ChatPanel";
 import DslEditorPanel from "./DslEditorPanel";
+import StudyFacetsPanel from "./StudyFacetsPanel";
 
 interface Kab3DStudioProps {
   initialDoc: Kab3DDocument;
@@ -53,6 +56,9 @@ export default function Kab3DStudio({
 
   const [selected, setSelected] = useState<SelectedEntity>(null);
   const [activeView, setActiveView] = useState<Kab3DView | null>(null);
+  const [activeFacet, setActiveFacet] = useState<Kab3DFacet | null>(
+    () => initialDoc.facets[0] ?? null
+  );
 
   const [rightOpen, setRightOpen] = useState(true);
   const [rightTab, setRightTab] = useState<"chat" | "dsl">("chat");
@@ -61,6 +67,9 @@ export default function Kab3DStudio({
   const [layers, setLayers] = useState<ViewportLayers>({
     showLabels: true,
     showHebrew: true,
+    showPartzufFrames: true,
+    showInternalLabels: false,
+    showDepthAxis: false,
     showPillars: true,
     showWorlds: true,
     showGroups: true,
@@ -133,8 +142,10 @@ export default function Kab3DStudio({
       if (!res.ok) throw new Error("Failed to load structure");
       const data = await res.json();
       if (data.doc) {
-        pushDocument(data.doc as Kab3DDocument);
-        const firstView = (data.doc as Kab3DDocument).views?.[0] ?? null;
+        const loadedDoc = data.doc as Kab3DDocument;
+        pushDocument(loadedDoc);
+        setActiveFacet(loadedDoc.facets?.[0] ?? null);
+        const firstView = loadedDoc.views?.[0] ?? null;
         setActiveView(firstView);
         const url = new URL(window.location.href);
         url.searchParams.set("structure", id);
@@ -208,6 +219,34 @@ export default function Kab3DStudio({
 
   const toggleLayer = (key: keyof ViewportLayers) => {
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleFocusPartzuf = (partzuf: Kab3DPartzuf) => {
+    setSelected({ type: "partzuf", item: partzuf });
+    const zSign = partzuf.orientation === "back" ? -1 : 1;
+    const camPos: [number, number, number] = [
+      partzuf.origin[0] + 4.2,
+      partzuf.origin[1] + 0.4,
+      partzuf.origin[2] + 7.2 * zSign,
+    ];
+    setActiveFacet({
+      id: `focus-${partzuf.id}`,
+      name: `${partzuf.name} (${partzuf.hebrew})`,
+      hebrew: partzuf.hebrew,
+      category: "partzuf_detail",
+      subtitle: partzuf.persona,
+      description: partzuf.description,
+      studyNotes: partzuf.sources.length
+        ? [`Sources: ${partzuf.sources.join(" • ")}`]
+        : [],
+      camera: { position: camPos, target: partzuf.origin },
+      highlightPartzufIds: [partzuf.id],
+      highlightNodeIds: [],
+      highlightEdgeScopes: [],
+      showInternalLabels: true,
+      showDepthAxis:
+        partzuf.orientation === "back" || partzuf.orientation === "front",
+    });
   };
 
   return (
@@ -344,12 +383,21 @@ export default function Kab3DStudio({
 
       {/* Main Split Workspace */}
       <div className="relative flex flex-1 min-h-0 overflow-hidden">
+        {/* Left Study Facets & Partzufim Navigator */}
+        <StudyFacetsPanel
+          doc={doc}
+          activeFacet={activeFacet}
+          onSelectFacet={(facet) => setActiveFacet(facet ? { ...facet } : null)}
+          onFocusPartzuf={handleFocusPartzuf}
+        />
+
         {/* 3D Viewport Area */}
         <main className="relative flex-1 min-w-0">
           <Kab3DViewport
             doc={doc}
             layers={layers}
             selected={selected}
+            activeFacet={activeFacet}
             activeView={activeView}
             onSelect={setSelected}
           />
@@ -366,11 +414,15 @@ export default function Kab3DStudio({
                 </div>
               )}
               <div className="mt-1 flex items-center gap-2 text-[10px] text-slate-400">
-                <span>{doc.nodes.length} nodes</span>
+                {doc.partzufim.length > 0 && (
+                  <>
+                    <span>{doc.partzufim.length} Partzufim</span>
+                    <span>•</span>
+                  </>
+                )}
+                <span>{doc.nodes.length} Sephirot</span>
                 <span>•</span>
                 <span>{doc.edges.length} channels</span>
-                <span>•</span>
-                <span>{doc.metadata.tradition}</span>
               </div>
             </div>
 
@@ -388,12 +440,15 @@ export default function Kab3DStudio({
                 <div className="mt-1.5 w-52 space-y-1 rounded-xl border border-white/15 bg-obsidian-900/95 p-2.5 text-xs shadow-2xl backdrop-blur-md">
                   {(
                     [
-                      ["showLabels", "Node Labels"],
+                      ["showLabels", "Partzuf & Node Labels"],
+                      ["showInternalLabels", "All 70 Sephirot Labels"],
                       ["showHebrew", "Hebrew Script"],
+                      ["showPartzufFrames", "Partzuf Envelopes"],
+                      ["showDepthAxis", "Back ↔ Front Axis"],
                       ["showPathLetters", "Path Hebrew Letters"],
                       ["showPillars", "Three Pillars (Kavim)"],
-                      ["showWorlds", "World Planes (Olamot)"],
-                      ["showGroups", "Triad / Partzuf Auras"],
+                      ["showWorlds", "Planes (Chazeh / Olamot)"],
+                      ["showGroups", "Triad Auras"],
                       ["animateFlow", "Subtle Flow Markers"],
                       ["enableBloom", "Soft Glow (Bloom)"],
                     ] as [keyof ViewportLayers, string][]
@@ -570,4 +625,4 @@ export default function Kab3DStudio({
   );
 }
 
-export { PRESET_SEVEN_SEPHIROT };
+export { PRESET_ATZILUT_PARTZUFIM };

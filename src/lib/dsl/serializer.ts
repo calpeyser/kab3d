@@ -1,8 +1,12 @@
 import {
   Kab3DDocument,
   Kab3DDocumentSchema,
+  Kab3DEdge,
+  Kab3DNode,
   Kab3DOperation,
   Kab3DOperationSchema,
+  Kab3DPartzuf,
+  SefirahRole,
 } from "./schema";
 import { z } from "zod";
 
@@ -19,30 +23,324 @@ export type ApplyResult =
   | { ok: true; doc: Kab3DDocument; appliedCount: number; summary: string[] }
   | { ok: false; errors: ValidationIssue[] };
 
+interface SefirahTemplate {
+  role: SefirahRole;
+  index: number;
+  name: string;
+  hebrew: string;
+  meaning: string;
+  offset: [number, number, number];
+  pillar: "right" | "center" | "left";
+  color: string;
+  emissive: string;
+  geometry: Kab3DNode["geometry"];
+  anatomical: string;
+}
+
+export const TEN_SEPHIROT_TEMPLATE: SefirahTemplate[] = [
+  {
+    role: "keter",
+    index: 1,
+    name: "Keter",
+    hebrew: "כתר",
+    meaning: "Crown / Supernal Will",
+    offset: [0, 2.0, 0.12],
+    pillar: "center",
+    color: "#e5e0d5",
+    emissive: "#57534a",
+    geometry: "ringed_sphere",
+    anatomical: "Gulgalta (Crown of Head)",
+  },
+  {
+    role: "chochmah",
+    index: 2,
+    name: "Chochmah",
+    hebrew: "חכמה",
+    meaning: "Wisdom",
+    offset: [0.95, 1.45, -0.08],
+    pillar: "right",
+    color: "#9ca3af",
+    emissive: "#374151",
+    geometry: "sphere",
+    anatomical: "Right Brain (Mocha)",
+  },
+  {
+    role: "binah",
+    index: 3,
+    name: "Binah",
+    hebrew: "בינה",
+    meaning: "Understanding",
+    offset: [-0.95, 1.45, -0.08],
+    pillar: "left",
+    color: "#525b88",
+    emissive: "#1f243b",
+    geometry: "icosahedron",
+    anatomical: "Left Brain (Mocha)",
+  },
+  {
+    role: "chesed",
+    index: 4,
+    name: "Chesed",
+    hebrew: "חסד",
+    meaning: "Loving-kindness",
+    offset: [0.95, 0.6, -0.1],
+    pillar: "right",
+    color: "#5b7fa6",
+    emissive: "#233952",
+    geometry: "sphere",
+    anatomical: "Right Arm",
+  },
+  {
+    role: "gevurah",
+    index: 5,
+    name: "Gevurah",
+    hebrew: "גבורה",
+    meaning: "Strength / Restraint",
+    offset: [-0.95, 0.6, -0.1],
+    pillar: "left",
+    color: "#a6443e",
+    emissive: "#4a1b18",
+    geometry: "octahedron",
+    anatomical: "Left Arm",
+  },
+  {
+    role: "tiferet",
+    index: 6,
+    name: "Tiferet",
+    hebrew: "תפארת",
+    meaning: "Beauty / Harmony (Chazeh)",
+    offset: [0, 0.0, 0.22],
+    pillar: "center",
+    color: "#c9a24b",
+    emissive: "#5c4518",
+    geometry: "ringed_sphere",
+    anatomical: "Torso / Chazeh (Chest)",
+  },
+  {
+    role: "netzach",
+    index: 7,
+    name: "Netzach",
+    hebrew: "נצח",
+    meaning: "Endurance",
+    offset: [0.95, -0.75, -0.08],
+    pillar: "right",
+    color: "#4b856b",
+    emissive: "#1c382c",
+    geometry: "sphere",
+    anatomical: "Right Leg / Thigh",
+  },
+  {
+    role: "hod",
+    index: 8,
+    name: "Hod",
+    hebrew: "הוד",
+    meaning: "Splendor",
+    offset: [-0.95, -0.75, -0.08],
+    pillar: "left",
+    color: "#b87642",
+    emissive: "#4f2f16",
+    geometry: "icosahedron",
+    anatomical: "Left Leg / Thigh",
+  },
+  {
+    role: "yesod",
+    index: 9,
+    name: "Yesod",
+    hebrew: "יסוד",
+    meaning: "Foundation / Conduit",
+    offset: [0, -1.3, 0.18],
+    pillar: "center",
+    color: "#7d5f94",
+    emissive: "#352542",
+    geometry: "dodecahedron",
+    anatomical: "Brit / Foundation",
+  },
+  {
+    role: "malchut",
+    index: 10,
+    name: "Malchut",
+    hebrew: "מלכות",
+    meaning: "Sovereignty / Vessel",
+    offset: [0, -2.0, 0.0],
+    pillar: "center",
+    color: "#4d7c8a",
+    emissive: "#1c333b",
+    geometry: "sphere",
+    anatomical: "Atarah / Feet / Mouth",
+  },
+];
+
+const INTERNAL_TREE_PAIRS: [SefirahRole, SefirahRole][] = [
+  ["keter", "chochmah"],
+  ["keter", "binah"],
+  ["chochmah", "binah"],
+  ["chochmah", "chesed"],
+  ["binah", "gevurah"],
+  ["chesed", "gevurah"],
+  ["chesed", "tiferet"],
+  ["gevurah", "tiferet"],
+  ["chesed", "netzach"],
+  ["gevurah", "hod"],
+  ["tiferet", "netzach"],
+  ["tiferet", "hod"],
+  ["tiferet", "yesod"],
+  ["netzach", "hod"],
+  ["netzach", "yesod"],
+  ["hod", "yesod"],
+  ["yesod", "malchut"],
+];
+
+/**
+ * Helper to generate a complete 10-Sephirot sub-tree inside a Partzuf.
+ */
+export function buildPartzufTenSephirot(
+  partzuf: Kab3DPartzuf,
+  opts?: {
+    scale?: number;
+    includeDaat?: boolean;
+    colorTint?: string;
+    aspect?: Kab3DNode["aspect"];
+  }
+): { nodes: Kab3DNode[]; edges: Kab3DEdge[] } {
+  const s = opts?.scale ?? 1.0;
+  const aspect =
+    opts?.aspect ??
+    (partzuf.orientation === "back"
+      ? "achor"
+      : partzuf.orientation === "front"
+      ? "panim"
+      : "neutral");
+
+  const nodes: Kab3DNode[] = TEN_SEPHIROT_TEMPLATE.map((t) => ({
+    id: `${partzuf.id}-${t.role}`,
+    name: `${t.name}`,
+    hebrew: t.hebrew,
+    meaning: `${t.meaning} of ${partzuf.name}`,
+    kind: "sephirah",
+    partzufId: partzuf.id,
+    sefirahRole: t.role,
+    aspect,
+    position: [
+      Number((partzuf.origin[0] + t.offset[0] * s).toFixed(3)),
+      Number((partzuf.origin[1] + t.offset[1] * s).toFixed(3)),
+      Number((partzuf.origin[2] + t.offset[2] * s).toFixed(3)),
+    ],
+    radius: Number((0.24 * Math.max(0.7, Math.min(1.4, s))).toFixed(3)),
+    geometry: t.geometry,
+    color: opts?.colorTint ?? t.color,
+    emissive: t.emissive,
+    emissiveIntensity: 0.2,
+    opacity: 0.96,
+    wireframe: false,
+    pillar: t.pillar,
+    orbitals: [],
+    attributes: {
+      sefirahIndex: t.index,
+      anatomicalLevel: t.anatomical,
+      summary: `${t.name} (${t.hebrew}) within Partzuf ${partzuf.name}${
+        partzuf.persona ? ` (${partzuf.persona})` : ""
+      }.`,
+    },
+  }));
+
+  if (opts?.includeDaat) {
+    nodes.push({
+      id: `${partzuf.id}-daat`,
+      name: "Da'at",
+      hebrew: "דעת",
+      meaning: `Knowledge of ${partzuf.name}`,
+      kind: "daat",
+      partzufId: partzuf.id,
+      sefirahRole: "daat",
+      aspect,
+      position: [
+        partzuf.origin[0],
+        Number((partzuf.origin[1] + 1.05 * s).toFixed(3)),
+        Number((partzuf.origin[2] + 0.22 * s).toFixed(3)),
+      ],
+      radius: Number((0.2 * Math.max(0.7, Math.min(1.4, s))).toFixed(3)),
+      geometry: "crystal",
+      color: "#9c94b8",
+      emissive: "#3e3952",
+      emissiveIntensity: 0.22,
+      opacity: 0.65,
+      wireframe: true,
+      pillar: "center",
+      orbitals: [],
+      attributes: {
+        sefirahIndex: 0,
+        anatomicalLevel: "Neck / Da'at Bridge",
+        summary: `Hidden unifying Da'at within ${partzuf.name}.`,
+      },
+    });
+  }
+
+  const edges: Kab3DEdge[] = INTERNAL_TREE_PAIRS.map(([fromRole, toRole]) => ({
+    id: `${partzuf.id}-${fromRole}-${toRole}`,
+    from: `${partzuf.id}-${fromRole}`,
+    to: `${partzuf.id}-${toRole}`,
+    fromPartzuf: partzuf.id,
+    toPartzuf: partzuf.id,
+    scope: "intra_partzuf",
+    label: `${fromRole} → ${toRole}`,
+    hebrewLetter: "",
+    letterName: "",
+    letterType: "channel",
+    kind: "path",
+    direction: "forward",
+    curve: "straight",
+    curveOffset: [0, 0, 0],
+    color: partzuf.color,
+    radius: Number((0.018 * Math.max(0.75, Math.min(1.25, s))).toFixed(3)),
+    opacity: 0.45,
+    dashed: false,
+    flowSpeed: 0.35,
+    description: `Internal channel from ${fromRole} to ${toRole} inside ${partzuf.name}.`,
+  }));
+
+  return { nodes, edges };
+}
+
 /**
  * Check referential integrity and uniqueness constraints beyond Zod types.
  */
-export function validateReferentialIntegrity(doc: Kab3DDocument): ValidationIssue[] {
+export function validateReferentialIntegrity(
+  doc: Kab3DDocument
+): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
 
   const checkUnique = (items: { id: string }[], label: string) => {
     const seen = new Set<string>();
     for (const item of items) {
       if (seen.has(item.id)) {
-        issues.push({ path: label, message: `Duplicate ${label} id: "${item.id}"` });
+        issues.push({
+          path: label,
+          message: `Duplicate ${label} id: "${item.id}"`,
+        });
       }
       seen.add(item.id);
     }
     return seen;
   };
 
+  const partzufIds = checkUnique(doc.partzufim, "partzufim");
   const nodeIds = checkUnique(doc.nodes, "nodes");
   checkUnique(doc.edges, "edges");
   const worldIds = checkUnique(doc.worlds, "worlds");
   checkUnique(doc.pillars, "pillars");
   const groupIds = checkUnique(doc.groups, "groups");
   checkUnique(doc.annotations, "annotations");
+  checkUnique(doc.facets, "facets");
   checkUnique(doc.views, "views");
+
+  for (const p of doc.partzufim) {
+    if (p.enclothesIn && !partzufIds.has(p.enclothesIn)) {
+      issues.push({
+        path: `partzufim.${p.id}.enclothesIn`,
+        message: `Partzuf "${p.id}" enclothesIn unknown partzuf "${p.enclothesIn}"`,
+      });
+    }
+  }
 
   for (const edge of doc.edges) {
     if (!nodeIds.has(edge.from)) {
@@ -57,9 +355,27 @@ export function validateReferentialIntegrity(doc: Kab3DDocument): ValidationIssu
         message: `Edge "${edge.id}" references missing target node "${edge.to}"`,
       });
     }
+    if (edge.fromPartzuf && !partzufIds.has(edge.fromPartzuf)) {
+      issues.push({
+        path: `edges.${edge.id}.fromPartzuf`,
+        message: `Edge "${edge.id}" references unknown fromPartzuf "${edge.fromPartzuf}"`,
+      });
+    }
+    if (edge.toPartzuf && !partzufIds.has(edge.toPartzuf)) {
+      issues.push({
+        path: `edges.${edge.id}.toPartzuf`,
+        message: `Edge "${edge.id}" references unknown toPartzuf "${edge.toPartzuf}"`,
+      });
+    }
   }
 
   for (const node of doc.nodes) {
+    if (node.partzufId && !partzufIds.has(node.partzufId)) {
+      issues.push({
+        path: `nodes.${node.id}.partzufId`,
+        message: `Node "${node.id}" references unknown partzuf "${node.partzufId}"`,
+      });
+    }
     if (node.world && !worldIds.has(node.world)) {
       issues.push({
         path: `nodes.${node.id}.world`,
@@ -85,6 +401,25 @@ export function validateReferentialIntegrity(doc: Kab3DDocument): ValidationIssu
     }
   }
 
+  for (const facet of doc.facets) {
+    for (const pid of facet.highlightPartzufIds) {
+      if (!partzufIds.has(pid)) {
+        issues.push({
+          path: `facets.${facet.id}.highlightPartzufIds`,
+          message: `Facet "${facet.id}" references unknown partzuf "${pid}"`,
+        });
+      }
+    }
+    for (const nid of facet.highlightNodeIds) {
+      if (!nodeIds.has(nid)) {
+        issues.push({
+          path: `facets.${facet.id}.highlightNodeIds`,
+          message: `Facet "${facet.id}" references unknown node "${nid}"`,
+        });
+      }
+    }
+  }
+
   return issues;
 }
 
@@ -102,7 +437,9 @@ export function parseKab3D(input: string | unknown): ParseResult {
         errors: [
           {
             path: "$",
-            message: `Invalid JSON syntax: ${err instanceof Error ? err.message : String(err)}`,
+            message: `Invalid JSON syntax: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
           },
         ],
       };
@@ -176,6 +513,119 @@ export function applyKab3DOperations(
         summary.push(`Updated scene settings`);
         break;
       }
+      case "add_partzuf": {
+        const idx = next.partzufim.findIndex((p) => p.id === op.partzuf.id);
+        if (idx >= 0) {
+          next.partzufim[idx] = op.partzuf;
+          summary.push(`Replaced Partzuf "${op.partzuf.name}"`);
+        } else {
+          next.partzufim.push(op.partzuf);
+          summary.push(`Added Partzuf "${op.partzuf.name}" (${op.partzuf.id})`);
+        }
+        break;
+      }
+      case "update_partzuf": {
+        const idx = next.partzufim.findIndex((p) => p.id === op.id);
+        if (idx === -1) {
+          return {
+            ok: false,
+            errors: [
+              { path: `partzufim.${op.id}`, message: `Partzuf "${op.id}" not found` },
+            ],
+          };
+        }
+        next.partzufim[idx] = { ...next.partzufim[idx], ...op.patch };
+        summary.push(`Updated Partzuf "${next.partzufim[idx].name}"`);
+        break;
+      }
+      case "remove_partzuf": {
+        next.partzufim = next.partzufim.filter((p) => p.id !== op.id);
+        const removedNodeIds = new Set(
+          next.nodes.filter((n) => n.partzufId === op.id).map((n) => n.id)
+        );
+        next.nodes = next.nodes.filter((n) => n.partzufId !== op.id);
+        next.edges = next.edges.filter(
+          (e) =>
+            e.fromPartzuf !== op.id &&
+            e.toPartzuf !== op.id &&
+            !removedNodeIds.has(e.from) &&
+            !removedNodeIds.has(e.to)
+        );
+        next.facets = next.facets.map((f) => ({
+          ...f,
+          highlightPartzufIds: f.highlightPartzufIds.filter((pid) => pid !== op.id),
+          highlightNodeIds: f.highlightNodeIds.filter((nid) => !removedNodeIds.has(nid)),
+        }));
+        summary.push(`Removed Partzuf "${op.id}" and its internal Sephirot`);
+        break;
+      }
+      case "translate_partzuf": {
+        const idx = next.partzufim.findIndex((p) => p.id === op.id);
+        if (idx === -1) {
+          return {
+            ok: false,
+            errors: [
+              { path: `partzufim.${op.id}`, message: `Partzuf "${op.id}" not found` },
+            ],
+          };
+        }
+        const p = next.partzufim[idx];
+        next.partzufim[idx] = {
+          ...p,
+          origin: [
+            Number((p.origin[0] + op.delta[0]).toFixed(3)),
+            Number((p.origin[1] + op.delta[1]).toFixed(3)),
+            Number((p.origin[2] + op.delta[2]).toFixed(3)),
+          ],
+        };
+        next.nodes = next.nodes.map((n) =>
+          n.partzufId === op.id
+            ? {
+                ...n,
+                position: [
+                  Number((n.position[0] + op.delta[0]).toFixed(3)),
+                  Number((n.position[1] + op.delta[1]).toFixed(3)),
+                  Number((n.position[2] + op.delta[2]).toFixed(3)),
+                ],
+              }
+            : n
+        );
+        summary.push(`Translated Partzuf "${p.name}" by [${op.delta.join(", ")}]`);
+        break;
+      }
+      case "populate_partzuf_sephirot": {
+        const p = next.partzufim.find((item) => item.id === op.partzufId);
+        if (!p) {
+          return {
+            ok: false,
+            errors: [
+              {
+                path: `partzufim.${op.partzufId}`,
+                message: `Partzuf "${op.partzufId}" not found`,
+              },
+            ],
+          };
+        }
+        const generated = buildPartzufTenSephirot(p, {
+          scale: op.scale,
+          includeDaat: op.includeDaat,
+          colorTint: op.colorTint,
+        });
+        for (const gn of generated.nodes) {
+          const i = next.nodes.findIndex((n) => n.id === gn.id);
+          if (i >= 0) next.nodes[i] = gn;
+          else next.nodes.push(gn);
+        }
+        for (const ge of generated.edges) {
+          const i = next.edges.findIndex((e) => e.id === ge.id);
+          if (i >= 0) next.edges[i] = ge;
+          else next.edges.push(ge);
+        }
+        summary.push(
+          `Populated ${generated.nodes.length} Sephirot & ${generated.edges.length} internal paths inside "${p.name}"`
+        );
+        break;
+      }
       case "add_node": {
         const existingIdx = next.nodes.findIndex((n) => n.id === op.node.id);
         if (existingIdx >= 0) {
@@ -207,11 +657,14 @@ export function applyKab3DOperations(
       }
       case "remove_node": {
         next.nodes = next.nodes.filter((n) => n.id !== op.id);
-        // Cascade remove dangling edges & group references
         next.edges = next.edges.filter((e) => e.from !== op.id && e.to !== op.id);
         next.groups = next.groups.map((g) => ({
           ...g,
           nodeIds: g.nodeIds.filter((nid) => nid !== op.id),
+        }));
+        next.facets = next.facets.map((f) => ({
+          ...f,
+          highlightNodeIds: f.highlightNodeIds.filter((nid) => nid !== op.id),
         }));
         summary.push(`Removed node "${op.id}" and its connected edges`);
         break;
@@ -322,6 +775,26 @@ export function applyKab3DOperations(
         summary.push(`Removed annotation "${op.id}"`);
         break;
       }
+      case "add_facet": {
+        const idx = next.facets.findIndex((f) => f.id === op.facet.id);
+        if (idx >= 0) next.facets[idx] = op.facet;
+        else next.facets.push(op.facet);
+        summary.push(`Added/updated study facet "${op.facet.name}"`);
+        break;
+      }
+      case "update_facet": {
+        const idx = next.facets.findIndex((f) => f.id === op.id);
+        if (idx >= 0) {
+          next.facets[idx] = { ...next.facets[idx], ...op.patch };
+          summary.push(`Updated study facet "${op.id}"`);
+        }
+        break;
+      }
+      case "remove_facet": {
+        next.facets = next.facets.filter((f) => f.id !== op.id);
+        summary.push(`Removed study facet "${op.id}"`);
+        break;
+      }
       case "add_view": {
         const idx = next.views.findIndex((v) => v.id === op.view.id);
         if (idx >= 0) next.views[idx] = op.view;
@@ -350,7 +823,9 @@ export function applyKab3DOperations(
           return n;
         });
         summary.push(
-          `Translated ${targetSet ? targetSet.size : next.nodes.length} nodes by [${op.delta.join(", ")}]`
+          `Translated ${
+            targetSet ? targetSet.size : next.nodes.length
+          } nodes by [${op.delta.join(", ")}]`
         );
         break;
       }

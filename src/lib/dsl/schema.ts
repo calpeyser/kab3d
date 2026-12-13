@@ -5,7 +5,7 @@ export type Vec3 = z.infer<typeof Vec3Schema>;
 
 export const HexColorSchema = z
   .string()
-  .regex(/^#[0-9a-fA-F]{6}$/, "Color must be a 6-digit hex string like #d4a843");
+  .regex(/^#[0-9a-fA-F]{6}$/, "Color must be a 6-digit hex string like #c9a24b");
 
 export const NodeKindSchema = z.enum([
   "sephirah",
@@ -17,6 +17,31 @@ export const NodeKindSchema = z.enum([
   "custom",
 ]);
 export type NodeKind = z.infer<typeof NodeKindSchema>;
+
+export const SefirahRoleSchema = z.enum([
+  "keter",
+  "chochmah",
+  "binah",
+  "daat",
+  "chesed",
+  "gevurah",
+  "tiferet",
+  "netzach",
+  "hod",
+  "yesod",
+  "malchut",
+  "other",
+]);
+export type SefirahRole = z.infer<typeof SefirahRoleSchema>;
+
+export const AspectSchema = z.enum([
+  "pnimi",
+  "makif",
+  "panim",
+  "achor",
+  "neutral",
+]);
+export type Aspect = z.infer<typeof AspectSchema>;
 
 export const NodeGeometrySchema = z.enum([
   "sphere",
@@ -34,11 +59,11 @@ export type PillarAlignment = z.infer<typeof PillarAlignmentSchema>;
 
 export const OrbitalRingSchema = z.object({
   radius: z.number().positive(),
-  tube: z.number().positive().default(0.02),
+  tube: z.number().positive().default(0.012),
   color: HexColorSchema,
-  opacity: z.number().min(0).max(1).default(0.55),
+  opacity: z.number().min(0).max(1).default(0.38),
   tilt: Vec3Schema.default([0.35, 0, 0]),
-  speed: z.number().default(0.25),
+  speed: z.number().default(0.08),
 });
 export type OrbitalRing = z.infer<typeof OrbitalRingSchema>;
 
@@ -53,6 +78,7 @@ export const NodeAttributesSchema = z
     bodyPart: z.string().optional(),
     planet: z.string().optional(),
     omerDay: z.string().optional(),
+    anatomicalLevel: z.string().optional(),
     summary: z.string().optional(),
     sources: z.array(z.string()).optional(),
     custom: z.record(z.string(), z.string()).optional(),
@@ -60,19 +86,67 @@ export const NodeAttributesSchema = z
   .default({});
 export type NodeAttributes = z.infer<typeof NodeAttributesSchema>;
 
+export const PartzufRoleSchema = z.enum([
+  "supernal",
+  "mochin",
+  "zeir_anpin",
+  "nukva_back",
+  "nukva_front",
+  "custom",
+]);
+export type PartzufRole = z.infer<typeof PartzufRoleSchema>;
+
+export const PartzufOrientationSchema = z.enum([
+  "back",
+  "center",
+  "front",
+  "right",
+  "left",
+]);
+export type PartzufOrientation = z.infer<typeof PartzufOrientationSchema>;
+
+export const Kab3DPartzufSchema = z.object({
+  id: z
+    .string()
+    .min(1)
+    .regex(/^[a-z0-9][a-z0-9-_]*$/, "Partzuf ID must be lowercase slug"),
+  name: z.string().min(1),
+  hebrew: z.string().default(""),
+  persona: z.string().default(""),
+  role: PartzufRoleSchema.default("custom"),
+  rank: z.number().int().min(1).max(30).default(1),
+  orientation: PartzufOrientationSchema.default("center"),
+  origin: Vec3Schema,
+  bounds: Vec3Schema.default([2.6, 4.4, 1.4]),
+  color: HexColorSchema.default("#b89b5e"),
+  opacity: z.number().min(0.02).max(0.6).default(0.14),
+  showFrame: z.boolean().default(true),
+  enclothesIn: z.string().optional(),
+  sefirahRoot: z.string().default(""),
+  description: z.string().default(""),
+  sources: z.array(z.string()).default([]),
+});
+export type Kab3DPartzuf = z.infer<typeof Kab3DPartzufSchema>;
+
 export const Kab3DNodeSchema = z.object({
-  id: z.string().min(1).regex(/^[a-z0-9][a-z0-9-_]*$/, "ID must be lowercase alphanumeric with hyphens/underscores"),
+  id: z
+    .string()
+    .min(1)
+    .regex(/^[a-z0-9][a-z0-9-_]*$/, "ID must be lowercase alphanumeric with hyphens/underscores"),
   name: z.string().min(1),
   hebrew: z.string().default(""),
   meaning: z.string().default(""),
   kind: NodeKindSchema.default("sephirah"),
+  partzufId: z.string().optional(),
+  sefirahRole: SefirahRoleSchema.optional(),
+  aspect: AspectSchema.default("neutral"),
   position: Vec3Schema,
-  radius: z.number().min(0.15).max(3.5).default(0.62),
+  radius: z.number().min(0.1).max(3.5).default(0.45),
   geometry: NodeGeometrySchema.default("sphere"),
-  color: HexColorSchema.default("#d4a843"),
-  emissive: HexColorSchema.default("#7a5c18"),
-  emissiveIntensity: z.number().min(0).max(3).default(0.45),
-  opacity: z.number().min(0.05).max(1).default(0.95),
+  color: HexColorSchema.default("#c9a24b"),
+  emissive: HexColorSchema.default("#4a3a18"),
+  emissiveIntensity: z.number().min(0).max(3).default(0.22),
+  opacity: z.number().min(0.05).max(1).default(0.96),
   wireframe: z.boolean().default(false),
   pillar: PillarAlignmentSchema.default("center"),
   world: z.string().optional(),
@@ -89,8 +163,22 @@ export const EdgeKindSchema = z.enum([
   "emanation",
   "reflection",
   "axis",
+  "hitlabshut",
+  "zivug_panim",
+  "zivug_achor",
+  "mochin_descent",
 ]);
 export type EdgeKind = z.infer<typeof EdgeKindSchema>;
+
+export const EdgeScopeSchema = z.enum([
+  "intra_partzuf",
+  "inter_partzuf",
+  "hitlabshut",
+  "zivug",
+  "achor_panim",
+  "general",
+]);
+export type EdgeScope = z.infer<typeof EdgeScopeSchema>;
 
 export const EdgeDirectionSchema = z.enum([
   "bidirectional",
@@ -111,9 +199,15 @@ export const LetterTypeSchema = z.enum([
 export type LetterType = z.infer<typeof LetterTypeSchema>;
 
 export const Kab3DEdgeSchema = z.object({
-  id: z.string().min(1).regex(/^[a-z0-9][a-z0-9-_]*$/, "Edge ID must be lowercase alphanumeric with hyphens/underscores"),
+  id: z
+    .string()
+    .min(1)
+    .regex(/^[a-z0-9][a-z0-9-_]*$/, "Edge ID must be lowercase alphanumeric with hyphens/underscores"),
   from: z.string().min(1),
   to: z.string().min(1),
+  fromPartzuf: z.string().optional(),
+  toPartzuf: z.string().optional(),
+  scope: EdgeScopeSchema.default("general"),
   label: z.string().default(""),
   hebrewLetter: z.string().default(""),
   letterName: z.string().default(""),
@@ -122,11 +216,11 @@ export const Kab3DEdgeSchema = z.object({
   direction: EdgeDirectionSchema.default("bidirectional"),
   curve: EdgeCurveSchema.default("straight"),
   curveOffset: Vec3Schema.default([0, 0, 0]),
-  color: HexColorSchema.default("#8ba4d0"),
-  radius: z.number().min(0.01).max(0.25).default(0.035),
-  opacity: z.number().min(0.05).max(1).default(0.75),
+  color: HexColorSchema.default("#8b9ab0"),
+  radius: z.number().min(0.008).max(0.25).default(0.028),
+  opacity: z.number().min(0.05).max(1).default(0.72),
   dashed: z.boolean().default(false),
-  flowSpeed: z.number().min(0).max(4).default(0.6),
+  flowSpeed: z.number().min(0).max(4).default(0.45),
   description: z.string().default(""),
 });
 export type Kab3DEdge = z.infer<typeof Kab3DEdgeSchema>;
@@ -136,7 +230,7 @@ export const Kab3DPillarSchema = z.object({
   name: z.string().min(1),
   hebrew: z.string().default(""),
   x: z.number(),
-  color: HexColorSchema.default("#3b4f7a"),
+  color: HexColorSchema.default("#6b829e"),
   description: z.string().default(""),
   visible: z.boolean().default(true),
 });
@@ -148,8 +242,8 @@ export const Kab3DWorldSchema = z.object({
   hebrew: z.string().default(""),
   y: z.number(),
   radius: z.number().positive().default(6.5),
-  color: HexColorSchema.default("#283a66"),
-  opacity: z.number().min(0.02).max(0.8).default(0.16),
+  color: HexColorSchema.default("#7a8599"),
+  opacity: z.number().min(0.02).max(0.8).default(0.14),
   description: z.string().default(""),
   visible: z.boolean().default(true),
 });
@@ -159,10 +253,12 @@ export const Kab3DGroupSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   hebrew: z.string().default(""),
-  kind: z.enum(["triad", "partzuf", "middot", "mochin", "world_group", "custom"]).default("triad"),
+  kind: z
+    .enum(["triad", "partzuf", "middot", "mochin", "world_group", "custom"])
+    .default("triad"),
   nodeIds: z.array(z.string()).default([]),
-  color: HexColorSchema.default("#d4a843"),
-  opacity: z.number().min(0.02).max(0.6).default(0.12),
+  color: HexColorSchema.default("#b89b5e"),
+  opacity: z.number().min(0.02).max(0.6).default(0.08),
   showHull: z.boolean().default(true),
   description: z.string().default(""),
 });
@@ -173,7 +269,7 @@ export const Kab3DAnnotationSchema = z.object({
   text: z.string().min(1),
   hebrew: z.string().default(""),
   position: Vec3Schema,
-  color: HexColorSchema.default("#f7e09b"),
+  color: HexColorSchema.default("#d6cbb8"),
   scale: z.number().min(0.5).max(2.5).default(1),
 });
 export type Kab3DAnnotation = z.infer<typeof Kab3DAnnotationSchema>;
@@ -187,28 +283,65 @@ export const Kab3DViewSchema = z.object({
 });
 export type Kab3DView = z.infer<typeof Kab3DViewSchema>;
 
+export const FacetCategorySchema = z.enum([
+  "overview",
+  "hierarchy",
+  "depth_axis",
+  "hitlabshut",
+  "zivug",
+  "partzuf_detail",
+  "custom",
+]);
+export type FacetCategory = z.infer<typeof FacetCategorySchema>;
+
+export const Kab3DFacetSchema = z.object({
+  id: z
+    .string()
+    .min(1)
+    .regex(/^[a-z0-9][a-z0-9-_]*$/, "Facet ID must be lowercase slug"),
+  name: z.string().min(1),
+  hebrew: z.string().default(""),
+  category: FacetCategorySchema.default("overview"),
+  subtitle: z.string().default(""),
+  description: z.string().default(""),
+  studyNotes: z.array(z.string()).default([]),
+  camera: z.object({
+    position: Vec3Schema,
+    target: Vec3Schema.default([0, 0, 0]),
+  }),
+  highlightPartzufIds: z.array(z.string()).default([]),
+  highlightNodeIds: z.array(z.string()).default([]),
+  highlightEdgeScopes: z.array(EdgeScopeSchema).default([]),
+  showInternalLabels: z.boolean().default(false),
+  showDepthAxis: z.boolean().default(false),
+});
+export type Kab3DFacet = z.infer<typeof Kab3DFacetSchema>;
+
 export const Kab3DSceneSchema = z.object({
-  background: HexColorSchema.default("#05070e"),
-  fogColor: HexColorSchema.default("#070b18"),
-  fogDensity: z.number().min(0).max(0.12).default(0.018),
-  ambientLight: z.number().min(0.1).max(2.5).default(0.75),
-  stars: z.boolean().default(true),
+  background: HexColorSchema.default("#12141a"),
+  fogColor: HexColorSchema.default("#12141a"),
+  fogDensity: z.number().min(0).max(0.12).default(0.006),
+  ambientLight: z.number().min(0.1).max(2.5).default(1.0),
+  stars: z.boolean().default(false),
   showGrid: z.boolean().default(false),
-  bloomStrength: z.number().min(0).max(2).default(0.7),
+  bloomStrength: z.number().min(0).max(2).default(0.18),
   initialCamera: z
     .object({
-      position: Vec3Schema.default([0, 0.5, 14]),
+      position: Vec3Schema.default([0, 0.5, 16]),
       target: Vec3Schema.default([0, 0, 0]),
     })
-    .default({ position: [0, 0.5, 14], target: [0, 0, 0] }),
+    .default({ position: [0, 0.5, 16], target: [0, 0, 0] }),
 });
 export type Kab3DScene = z.infer<typeof Kab3DSceneSchema>;
 
 export const Kab3DMetadataSchema = z.object({
-  id: z.string().min(1).regex(/^[a-z0-9][a-z0-9-_]*$/, "Document ID must be lowercase slug"),
+  id: z
+    .string()
+    .min(1)
+    .regex(/^[a-z0-9][a-z0-9-_]*$/, "Document ID must be lowercase slug"),
   title: z.string().min(1),
   subtitle: z.string().default(""),
-  tradition: z.string().default("Lurianic / Zoharic"),
+  tradition: z.string().default("Lurianic Kabbalah (Etz Chaim)"),
   author: z.string().default("Kab3D Studio"),
   description: z.string().default(""),
   tags: z.array(z.string()).default([]),
@@ -217,30 +350,32 @@ export const Kab3DMetadataSchema = z.object({
 export type Kab3DMetadata = z.infer<typeof Kab3DMetadataSchema>;
 
 export const Kab3DDocumentSchema = z.object({
-  schemaVersion: z.literal("kab3d/v1").default("kab3d/v1"),
+  schemaVersion: z.enum(["kab3d/v1", "kab3d/v2"]).default("kab3d/v2"),
   metadata: Kab3DMetadataSchema,
   scene: Kab3DSceneSchema.default({
-    background: "#05070e",
-    fogColor: "#070b18",
-    fogDensity: 0.018,
-    ambientLight: 0.75,
-    stars: true,
+    background: "#12141a",
+    fogColor: "#12141a",
+    fogDensity: 0.006,
+    ambientLight: 1.0,
+    stars: false,
     showGrid: false,
-    bloomStrength: 0.7,
-    initialCamera: { position: [0, 0.5, 14], target: [0, 0, 0] },
+    bloomStrength: 0.18,
+    initialCamera: { position: [0, 0.5, 16], target: [0, 0, 0] },
   }),
+  partzufim: z.array(Kab3DPartzufSchema).default([]),
   pillars: z.array(Kab3DPillarSchema).default([]),
   worlds: z.array(Kab3DWorldSchema).default([]),
   groups: z.array(Kab3DGroupSchema).default([]),
   nodes: z.array(Kab3DNodeSchema).default([]),
   edges: z.array(Kab3DEdgeSchema).default([]),
   annotations: z.array(Kab3DAnnotationSchema).default([]),
+  facets: z.array(Kab3DFacetSchema).default([]),
   views: z.array(Kab3DViewSchema).default([]),
 });
 export type Kab3DDocument = z.infer<typeof Kab3DDocumentSchema>;
 
 /**
- * Structured mutation operations that the chatbot or programmatic tools
+ * Structured mutation operations that the chatbot or expert tools
  * can apply incrementally to an existing Kab3DDocument.
  */
 export const Kab3DOperationSchema = z.discriminatedUnion("op", [
@@ -251,6 +386,31 @@ export const Kab3DOperationSchema = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("update_scene"),
     patch: Kab3DSceneSchema.partial(),
+  }),
+  z.object({
+    op: z.literal("add_partzuf"),
+    partzuf: Kab3DPartzufSchema,
+  }),
+  z.object({
+    op: z.literal("update_partzuf"),
+    id: z.string().min(1),
+    patch: Kab3DPartzufSchema.omit({ id: true }).partial(),
+  }),
+  z.object({
+    op: z.literal("remove_partzuf"),
+    id: z.string().min(1),
+  }),
+  z.object({
+    op: z.literal("translate_partzuf"),
+    id: z.string().min(1),
+    delta: Vec3Schema,
+  }),
+  z.object({
+    op: z.literal("populate_partzuf_sephirot"),
+    partzufId: z.string().min(1),
+    scale: z.number().min(0.25).max(2.5).default(0.45),
+    includeDaat: z.boolean().default(false),
+    colorTint: HexColorSchema.optional(),
   }),
   z.object({
     op: z.literal("add_node"),
@@ -323,6 +483,19 @@ export const Kab3DOperationSchema = z.discriminatedUnion("op", [
   }),
   z.object({
     op: z.literal("remove_annotation"),
+    id: z.string().min(1),
+  }),
+  z.object({
+    op: z.literal("add_facet"),
+    facet: Kab3DFacetSchema,
+  }),
+  z.object({
+    op: z.literal("update_facet"),
+    id: z.string().min(1),
+    patch: Kab3DFacetSchema.omit({ id: true }).partial(),
+  }),
+  z.object({
+    op: z.literal("remove_facet"),
     id: z.string().min(1),
   }),
   z.object({
