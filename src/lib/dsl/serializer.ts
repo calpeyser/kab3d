@@ -57,7 +57,7 @@ export const TEN_SEPHIROT_TEMPLATE: SefirahTemplate[] = [
     name: "Chochmah",
     hebrew: "חכמה",
     meaning: "Wisdom",
-    offset: [0.95, 1.45, -0.08],
+    offset: [0.95, 1.4, -0.08],
     pillar: "right",
     color: "#9ca3af",
     emissive: "#374151",
@@ -70,7 +70,7 @@ export const TEN_SEPHIROT_TEMPLATE: SefirahTemplate[] = [
     name: "Binah",
     hebrew: "בינה",
     meaning: "Understanding",
-    offset: [-0.95, 1.45, -0.08],
+    offset: [-0.95, 1.4, -0.08],
     pillar: "left",
     color: "#525b88",
     emissive: "#1f243b",
@@ -122,7 +122,7 @@ export const TEN_SEPHIROT_TEMPLATE: SefirahTemplate[] = [
     name: "Netzach",
     hebrew: "נצח",
     meaning: "Endurance",
-    offset: [0.95, -0.75, -0.08],
+    offset: [0.95, -0.8, -0.08],
     pillar: "right",
     color: "#4b856b",
     emissive: "#1c382c",
@@ -135,7 +135,7 @@ export const TEN_SEPHIROT_TEMPLATE: SefirahTemplate[] = [
     name: "Hod",
     hebrew: "הוד",
     meaning: "Splendor",
-    offset: [-0.95, -0.75, -0.08],
+    offset: [-0.95, -0.8, -0.08],
     pillar: "left",
     color: "#b87642",
     emissive: "#4f2f16",
@@ -148,7 +148,7 @@ export const TEN_SEPHIROT_TEMPLATE: SefirahTemplate[] = [
     name: "Yesod",
     hebrew: "יסוד",
     meaning: "Foundation / Conduit",
-    offset: [0, -1.3, 0.18],
+    offset: [0, -1.4, 0.18],
     pillar: "center",
     color: "#7d5f94",
     emissive: "#352542",
@@ -233,9 +233,10 @@ export function buildPartzufTenSephirot(
       ];
     }
 
-    // Map template Y (-2..+2) into the Partzuf's concentric vertical span
+    // Map template Y (-2..+2) linearly into exact [origin.y - shellH/2 .. origin.y + shellH/2]
+    // so horizontal Hitlabshut alignments between inner and outer Partzufim land at exact ΔY = 0.
     const yNorm = offset[1] / 2.0; // -1..+1
-    const y = partzuf.origin[1] + yNorm * (shellH * 0.44);
+    const y = partzuf.origin[1] + yNorm * (shellH / 2.0);
 
     // Innermost core (Atik Yomin, small radius) sits tightly around the central axis
     if (shellR <= 1.15) {
@@ -817,6 +818,18 @@ export function applyKab3DOperations(
       case "remove_annotation": {
         next.annotations = next.annotations.filter((a) => a.id !== op.id);
         summary.push(`Removed annotation "${op.id}"`);
+        break;
+      }
+      case "add_kedushah_level": {
+        const idx = next.kedushahLevels.findIndex((k) => k.id === op.level.id);
+        if (idx >= 0) next.kedushahLevels[idx] = op.level;
+        else next.kedushahLevels.push(op.level);
+        summary.push(`Added/updated Kedushah stratum "${op.level.name}" (y=${op.level.y})`);
+        break;
+      }
+      case "remove_kedushah_level": {
+        next.kedushahLevels = next.kedushahLevels.filter((k) => k.id !== op.id);
+        summary.push(`Removed Kedushah stratum "${op.id}"`);
         break;
       }
       case "add_facet": {

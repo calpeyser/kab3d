@@ -9,7 +9,9 @@ interface StudyFacetsPanelProps {
   activeFacet: Kab3DFacet | null;
   peelLevel: number;
   maxPeelLevel: number;
+  expandedPartzufIds: string[];
   onChangePeelLevel: (level: number) => void;
+  onToggleExpandAll: () => void;
   onSelectFacet: (facet: Kab3DFacet | null) => void;
   onFocusPartzuf: (partzuf: Kab3DPartzuf) => void;
 }
@@ -19,7 +21,9 @@ export default function StudyFacetsPanel({
   activeFacet,
   peelLevel,
   maxPeelLevel,
+  expandedPartzufIds,
   onChangePeelLevel,
+  onToggleExpandAll,
   onSelectFacet,
   onFocusPartzuf,
 }: StudyFacetsPanelProps) {
@@ -110,6 +114,15 @@ export default function StudyFacetsPanel({
             <span>Inner Core (Atik)</span>
             <span>Outermost (Malchus)</span>
           </div>
+          <button
+            type="button"
+            onClick={onToggleExpandAll}
+            className="mt-2 w-full rounded-md border border-white/15 bg-obsidian-950/70 px-2 py-1 text-[10px] font-medium text-stone-200 transition hover:border-gold-400/60 hover:text-gold-300"
+          >
+            {expandedPartzufIds.length === orderedPartzufim.length
+              ? "Collapse to Connection Junctions Only"
+              : `Expand All 10 Sephirot (${expandedPartzufIds.length}/${orderedPartzufim.length} open)`}
+          </button>
         </div>
       )}
 

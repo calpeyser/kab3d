@@ -20,6 +20,7 @@ export interface ViewportLayers {
   showLabels: boolean;
   showHebrew: boolean;
   showPartzufFrames: boolean;
+  showKedushahStrata: boolean;
   showInternalLabels: boolean;
   showDepthAxis: boolean;
   showPillars: boolean;
@@ -43,12 +44,14 @@ interface Kab3DViewportProps {
   activeFacet: Kab3DFacet | null;
   activeView: Kab3DView | null;
   peelLevel: number;
+  expandedPartzufIds: string[];
+  onToggleExpandPartzuf: (partzufId: string) => void;
   onSelect: (entity: SelectedEntity) => void;
 }
 
 interface ProjectedLabel {
   id: string;
-  kind: "node" | "edge" | "annotation" | "partzuf" | "axis";
+  kind: "node" | "edge" | "annotation" | "partzuf" | "axis" | "kedushah";
   x: number;
   y: number;
   visible: boolean;
@@ -58,6 +61,8 @@ interface ProjectedLabel {
   color: string;
   isSelected: boolean;
   dimmed?: boolean;
+  expanded?: boolean;
+  isKlipah?: boolean;
 }
 
 function createNodeGeometry(kind: NodeGeometry, radius: number): THREE.BufferGeometry {
@@ -132,6 +137,8 @@ export default function Kab3DViewport({
   activeFacet,
   activeView,
   peelLevel,
+  expandedPartzufIds,
+  onToggleExpandPartzuf,
   onSelect,
 }: Kab3DViewportProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -149,6 +156,9 @@ export default function Kab3DViewport({
 
   const peelLevelRef = useRef(peelLevel);
   peelLevelRef.current = peelLevel;
+
+  const expandedRef = useRef<Set<string>>(new Set(expandedPartzufIds));
+  expandedRef.current = new Set(expandedPartzufIds);
 
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
@@ -309,13 +319,74 @@ export default function Kab3DViewport({
     const groupsGroup = new THREE.Group();
     const partzufFramesGroup = new THREE.Group();
     const depthAxisGroup = new THREE.Group();
+    const kedushahGroup = new THREE.Group();
     scene.add(
       pillarsGroup,
       worldsGroup,
       groupsGroup,
       partzufFramesGroup,
-      depthAxisGroup
+      depthAxisGroup,
+      kedushahGroup
     );
+
+    // Build Horizontal Kedushah Metric Strata & Klipah Outer-Lower Periphery
+    for (const level of doc.kedushahLevels) {
+      const segs = 96;
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= segs; i++) {
+        const ang = (i / segs) * Math.PI * 2;
+        pts.push(
+          new THREE.Vector3(
+            Math.cos(ang) * level.radius,
+            level.y,
+            Math.sin(ang) * level.radius
+          )
+        );
+      }
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      if (level.isKlipahZone) {
+        const lineMat = new THREE.LineDashedMaterial({
+          color: level.color,
+          dashSize: 0.35,
+          gapSize: 0.22,
+          transparent: true,
+          opacity: 0.72,
+        });
+        const line = new THREE.Line(lineGeo, lineMat);
+        line.computeLineDistances();
+        kedushahGroup.add(line);
+
+        // Subtle outer Klipah band ring
+        const bandGeo = new THREE.RingGeometry(level.radius - 0.55, level.radius + 0.55, 84);
+        const bandMat = new THREE.MeshBasicMaterial({
+          color: level.color,
+          transparent: true,
+          opacity: 0.08,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const band = new THREE.Mesh(bandGeo, bandMat);
+        band.rotation.x = -Math.PI / 2;
+        band.position.y = level.y;
+        kedushahGroup.add(band);
+      } else {
+        const lineMat = new THREE.LineBasicMaterial({
+          color: level.color,
+          transparent: true,
+          opacity: 0.2,
+        });
+        kedushahGroup.add(new THREE.Line(lineGeo, lineMat));
+      }
+    }
+
+    // Track which nodes are inter-Partzuf Hitlabshut/Zivug junction endpoints
+    const junctionNodeIds = new Set<string>();
+    for (const e of doc.edges) {
+      if (e.scope !== "intra_partzuf") {
+        junctionNodeIds.add(e.from);
+        junctionNodeIds.add(e.to);
+      }
+    }
 
     // Back-to-Front Depth Axis guide (-Z Achorayim <-> +Z Panim)
     const zaPartzuf = doc.partzufim.find((p) => p.role === "zeir_anpin");
@@ -828,17 +899,24 @@ export default function Kab3DViewport({
       worldsGroup.visible = curLayers.showWorlds;
       groupsGroup.visible = curLayers.showGroups;
       partzufFramesGroup.visible = curLayers.showPartzufFrames;
+      kedushahGroup.visible = curLayers.showKedushahStrata;
       const showDepth =
         doc.partzufim.some((p) => p.orientation === "back" || p.orientation === "front") &&
         (curLayers.showDepthAxis || Boolean(curFacet?.showDepthAxis));
       depthAxisGroup.visible = showDepth;
 
-      // Active facet highlight sets + Garment Peel level
+      // Active facet highlight sets + Garment Peel level + Expanded Partzufim
       const maxRank = peelLevelRef.current;
+      const expandedSet = expandedRef.current;
+      const hasPartzufim = doc.partzufim.length > 0;
       const isPartzufPeeled = (pid?: string) => {
         if (!pid) return false;
         const r = partzufRankMap.get(pid);
         return typeof r === "number" && r > maxRank;
+      };
+      const isPartzufExpanded = (pid?: string) => {
+        if (!pid) return true;
+        return expandedSet.has(pid) || curLayers.showInternalLabels;
       };
 
       const hlPartzufs =
@@ -868,27 +946,34 @@ export default function Kab3DViewport({
       }
 
       // Update Node visibility, opacity & selection scale
+      // When a Partzuf is collapsed, show only its inter-Partzuf junction nodes cleanly;
+      // clicking the Partzuf opens all 10 internal Sephirot!
       for (const nv of nodeVisuals) {
         const peeled = isPartzufPeeled(nv.node.partzufId);
-        nv.mesh.visible = !peeled;
-        if (peeled) continue;
+        const isJunction = junctionNodeIds.has(nv.node.id);
+        const expanded = isPartzufExpanded(nv.node.partzufId);
+        const visibleInLod = !hasPartzufim || !nv.node.partzufId || expanded || isJunction;
+        nv.mesh.visible = !peeled && visibleInLod;
+        if (!nv.mesh.visible) continue;
         const active =
           !hlPartzufs || !nv.node.partzufId || hlPartzufs.has(nv.node.partzufId);
         nv.mat.opacity = active ? nv.node.opacity : 0.12;
         const isSel = sel?.type === "node" && sel.item.id === nv.node.id;
-        const targetScale = isSel ? 1.2 : 1.0;
+        const targetScale = isSel ? 1.25 : isJunction && !expanded ? 1.12 : 1.0;
         nv.mesh.scale.lerp(
           new THREE.Vector3(targetScale, targetScale, targetScale),
           0.14
         );
       }
 
-      // Update Edge opacity & peel hiding
+      // Update Edge opacity & peel/collapse hiding
       for (const ev of edgeVisuals) {
         const e = ev.edge;
         const peeled =
           isPartzufPeeled(e.fromPartzuf) || isPartzufPeeled(e.toPartzuf);
-        if (peeled) {
+        const isIntraCollapsed =
+          e.scope === "intra_partzuf" && !isPartzufExpanded(e.fromPartzuf);
+        if (peeled || isIntraCollapsed) {
           ev.mat.opacity = 0;
           continue;
         }
@@ -898,7 +983,7 @@ export default function Kab3DViewport({
             (!e.toPartzuf || hlPartzufs.has(e.toPartzuf)));
         const scopeMatch = !hlScopes || hlScopes.has(e.scope);
         const active = partzufMatch && scopeMatch;
-        ev.mat.opacity = active ? ev.baseOpacity : partzufMatch ? 0.12 : 0.05;
+        ev.mat.opacity = active ? ev.baseOpacity : partzufMatch ? 0.14 : 0.05;
       }
 
       for (const orb of animatedOrbitals) {
@@ -961,24 +1046,26 @@ export default function Kab3DViewport({
               color: p.color,
               isSelected: sel?.type === "partzuf" && sel.item.id === p.id,
               dimmed,
+              expanded: expandedSet.has(p.id),
             });
           }
 
-          // 2. Node labels (smart LOD for 70-node Partzuf models)
-          const hasPartzufim = doc.partzufim.length > 0;
+          // 2. Node labels — show for expanded Partzufim, junction nodes in active facets, or selected node
           for (const node of doc.nodes) {
             if (isPartzufPeeled(node.partzufId)) continue;
             const isSel = sel?.type === "node" && sel.item.id === node.id;
             const isPartzufNode = Boolean(node.partzufId);
             const inHighlight =
               !hlPartzufs || !node.partzufId || hlPartzufs.has(node.partzufId);
+            const expanded = isPartzufExpanded(node.partzufId);
+            const isJunction = junctionNodeIds.has(node.id);
 
             const shouldShowNodeLabel =
               !hasPartzufim ||
               !isPartzufNode ||
               isSel ||
-              curLayers.showInternalLabels ||
-              (Boolean(curFacet?.showInternalLabels) && inHighlight);
+              expanded ||
+              (isJunction && Boolean(curFacet?.showInternalLabels) && inHighlight);
 
             if (!shouldShowNodeLabel) continue;
 
@@ -1001,6 +1088,27 @@ export default function Kab3DViewport({
               isSelected: isSel,
               dimmed: !inHighlight,
             });
+          }
+
+          // 3b. Kedushah Horizontal Strata Callouts (right edge of each stratum ring)
+          if (curLayers.showKedushahStrata) {
+            for (const level of doc.kedushahLevels) {
+              projectVec.set(level.radius + 0.35, level.y, 0);
+              projectVec.project(camera);
+              const visible = projectVec.z < 1 && projectVec.z > -1;
+              nextLabels.push({
+                id: `ked:${level.id}`,
+                kind: "kedushah",
+                x: (projectVec.x * 0.5 + 0.5) * w,
+                y: (-projectVec.y * 0.5 + 0.5) * h,
+                visible,
+                title: level.name,
+                hebrew: level.hebrew,
+                color: level.color,
+                isSelected: false,
+                isKlipah: level.isKlipahZone,
+              });
+            }
           }
 
           // 3. Annotations
@@ -1141,6 +1249,28 @@ export default function Kab3DViewport({
             );
           }
 
+          if (lbl.kind === "kedushah") {
+            return (
+              <div
+                key={lbl.id}
+                style={{
+                  transform: `translate(0%, -50%) translate(${lbl.x}px, ${lbl.y}px)`,
+                  borderColor: lbl.isKlipah ? `${lbl.color}99` : `${lbl.color}40`,
+                }}
+                className={`absolute top-0 left-0 rounded border px-1.5 py-0.5 backdrop-blur-sm ${
+                  lbl.isKlipah ? "bg-red-950/80" : "bg-stone-950/65"
+                }`}
+              >
+                <div
+                  className="whitespace-nowrap text-[9px] font-medium tracking-wide"
+                  style={{ color: lbl.color }}
+                >
+                  {lbl.title}
+                </div>
+              </div>
+            );
+          }
+
           if (lbl.kind === "partzuf") {
             const pId = lbl.id.replace("partzuf:", "");
             const pObj = doc.partzufim.find((p) => p.id === pId);
@@ -1148,16 +1278,21 @@ export default function Kab3DViewport({
               <button
                 key={lbl.id}
                 type="button"
-                onClick={() => pObj && onSelect({ type: "partzuf", item: pObj })}
+                onClick={() => {
+                  if (!pObj) return;
+                  onToggleExpandPartzuf(pObj.id);
+                  onSelect({ type: "partzuf", item: pObj });
+                }}
                 style={{
                   transform: `translate(-50%, -100%) translate(${lbl.x}px, ${lbl.y}px)`,
                   opacity: lbl.dimmed ? 0.25 : 1,
                 }}
                 className={`pointer-events-auto absolute top-0 left-0 flex flex-col items-center rounded-md border px-2.5 py-1 transition ${
-                  lbl.isSelected
+                  lbl.isSelected || lbl.expanded
                     ? "border-gold-400 bg-stone-900/95 shadow-lg"
-                    : "border-stone-700/70 bg-stone-950/78 hover:border-gold-500/60 hover:bg-stone-900/90"
+                    : "border-stone-700/70 bg-stone-950/80 hover:border-gold-500/60 hover:bg-stone-900/90"
                 }`}
+                title="Click to open/close internal 10 Sephirot"
               >
                 <div className="flex items-center gap-1.5 whitespace-nowrap">
                   <span
@@ -1172,6 +1307,9 @@ export default function Kab3DViewport({
                       {lbl.hebrew}
                     </span>
                   )}
+                  <span className="rounded bg-white/10 px-1 text-[9px] text-gold-300">
+                    {lbl.expanded ? "▾ 10" : "+10"}
+                  </span>
                 </div>
                 {lbl.subtitle && (
                   <span className="whitespace-nowrap text-[9px] text-stone-400">

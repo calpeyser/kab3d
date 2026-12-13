@@ -68,9 +68,15 @@ Each Partzuf is a full 10-Sephirot structural garment in **one unified concentri
   - `shellHeight` (number > 0): vertical height of the garment shell (`5.8`–`7.6`) so each garment overlaps and clothes the lower part of the holier Partzuf inside it
   - `azimuthDeg` (number): angular direction (`0` = front `+Z`, `180` = back `-Z`, `+66` = right, `-66` = left) along which `populate_partzuf_sephirot` curves the 10 internal Sephirot on the shell
   - `origin`: `[x, y, z]` (keep `[0, y, 0]` for concentric nesting!)
+  - `kedushahScore`: number `0..100` (higher for inner/upper Partzufim, lower for outer/lower Partzufim)
   - `bounds`: `[width, height, depth]`, `color` (hex), `opacity` (`0.02..0.6`), `showFrame` (boolean)
   - `enclothesIn`: optional `partzufim[].id` (*Hitlabshut* target)
   - `sefirahRoot`, `description`, `sources` (`string[]`)
+
+### 2.0a **CRITICAL INVARIANT — Horizontal *Kedushah* Alignment (`ΔY = 0`) & `kedushahLevels`**
+- **Same horizontal `Y` plane = Analogous *Kedushah*!** Whenever an inner Partzuf's Sephirah enclothes into an outer Partzuf's Sephirah (e.g., `Atik Netzach ──► Arich Keter`, `Arich Chesed ──► Abba Keter`, `Abba Yesod ──► Yaakov Keter`, `Yaakov Tiferet/Chazeh ──► Rachel Keter`), choose `origin.y` and `shellHeight` so both connected Sephirot share the **exact same `Y` coordinate**!
+- **`kedushahLevels` (`Kab3DKedushahLevel[]`)**: Horizontal reference rings marking shared *Kedushah* strata (`id`, `name`, `hebrew`, `y`, `radius`, `kedushahScore`, `color`, `isKlipahZone`, `description`). Set `isKlipahZone: true` on the lowest, outermost boundary ring to visualize where *Klipah* attaches (*Chitzoniyut* — lower and outer).
+- Operations: `{"op": "add_kedushah_level", "level": { ... }}` and `{"op": "remove_kedushah_level", "id": "<id>"}`.
 
 Nodes belonging to a Partzuf set `partzufId: "<partzufId>"` and `sefirahRole: "keter" | "chochmah" | "binah" | "daat" | "chesed" | "gevurah" | "tiferet" | "netzach" | "hod" | "yesod" | "malchut"`.
 Inter-Partzuf edges set `fromPartzuf`, `toPartzuf`, `scope: "inter_partzuf" | "hitlabshut" | "zivug" | "achor_panim" | "intra_partzuf" | "general"`, and `kind: "hitlabshut" | "zivug_panim" | "zivug_achor" | "mochin_descent" | "emanation" | "path" | "axis" | "channel" | "reflection"`.

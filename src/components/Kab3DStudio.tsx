@@ -67,6 +67,7 @@ export default function Kab3DStudio({
   const [peelLevel, setPeelLevel] = useState<number>(() =>
     Math.max(1, ...initialDoc.partzufim.map((p) => p.rank))
   );
+  const [expandedPartzufIds, setExpandedPartzufIds] = useState<string[]>([]);
 
   const [rightOpen, setRightOpen] = useState(true);
   const [rightTab, setRightTab] = useState<"chat" | "dsl">("chat");
@@ -76,6 +77,7 @@ export default function Kab3DStudio({
     showLabels: true,
     showHebrew: true,
     showPartzufFrames: true,
+    showKedushahStrata: true,
     showInternalLabels: false,
     showDepthAxis: false,
     showPillars: true,
@@ -230,9 +232,28 @@ export default function Kab3DStudio({
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const handleToggleExpandPartzuf = (partzufId: string) => {
+    setExpandedPartzufIds((prev) =>
+      prev.includes(partzufId)
+        ? prev.filter((id) => id !== partzufId)
+        : [...prev, partzufId]
+    );
+  };
+
+  const handleToggleExpandAll = () => {
+    if (expandedPartzufIds.length === doc.partzufim.length) {
+      setExpandedPartzufIds([]);
+    } else {
+      setExpandedPartzufIds(doc.partzufim.map((p) => p.id));
+    }
+  };
+
   const handleFocusPartzuf = (partzuf: Kab3DPartzuf) => {
     setSelected({ type: "partzuf", item: partzuf });
     if (partzuf.rank > peelLevel) setPeelLevel(partzuf.rank);
+    setExpandedPartzufIds((prev) =>
+      prev.includes(partzuf.id) ? prev : [...prev, partzuf.id]
+    );
     const r = partzuf.shellRadius ?? 0;
     const az = ((partzuf.azimuthDeg ?? 0) * Math.PI) / 180;
     const targetPos: [number, number, number] = [
@@ -406,7 +427,9 @@ export default function Kab3DStudio({
           activeFacet={activeFacet}
           peelLevel={peelLevel}
           maxPeelLevel={maxPeelLevel}
+          expandedPartzufIds={expandedPartzufIds}
           onChangePeelLevel={setPeelLevel}
+          onToggleExpandAll={handleToggleExpandAll}
           onSelectFacet={(facet) => {
             if (facet) {
               setPeelLevel(maxPeelLevel);
@@ -427,6 +450,8 @@ export default function Kab3DStudio({
             activeFacet={activeFacet}
             activeView={activeView}
             peelLevel={peelLevel}
+            expandedPartzufIds={expandedPartzufIds}
+            onToggleExpandPartzuf={handleToggleExpandPartzuf}
             onSelect={setSelected}
           />
 
@@ -469,12 +494,13 @@ export default function Kab3DStudio({
                   {(
                     [
                       ["showLabels", "Partzuf & Node Labels"],
+                      ["showKedushahStrata", "Kedushah Strata & Klipah"],
                       ["showInternalLabels", "All 70 Sephirot Labels"],
                       ["showHebrew", "Hebrew Script"],
                       ["showPartzufFrames", "Partzuf Envelopes"],
                       ["showDepthAxis", "Back ↔ Front Axis"],
                       ["showPathLetters", "Path Hebrew Letters"],
-                      ["showPillars", "Three Pillars (Kavim)"],
+                      ["showPillars", "Central Axis (Kav)"],
                       ["showWorlds", "Planes (Chazeh / Olamot)"],
                       ["showGroups", "Triad Auras"],
                       ["animateFlow", "Subtle Flow Markers"],
@@ -512,6 +538,31 @@ export default function Kab3DStudio({
               }}
             />
           </div>
+
+          {/* Bottom-Right: Kedushah Gradient Metric Legend */}
+          {doc.kedushahLevels.length > 0 && (
+            <div className="pointer-events-none absolute right-4 bottom-16 z-10 hidden rounded-xl border border-white/10 bg-obsidian-950/82 px-3 py-2.5 text-[10px] backdrop-blur-md sm:block">
+              <div className="font-serif text-[10px] font-semibold tracking-wider uppercase text-gold-300">
+                Kedushah Metric
+              </div>
+              <div className="mt-1.5 space-y-1 text-stone-300">
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-[#ede7d9]" />
+                  <span>▲ Up &amp; ● In = Higher Kedushah</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="h-0.5 w-3 bg-[#b8944f]" />
+                  <span>Horizontal = Analogous Kedushah</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full border border-dashed border-[#9c4747] bg-[#9c4747]/40" />
+                  <span className="text-red-300/90">
+                    ▼ Down &amp; ○ Out = Klipah Periphery
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Bottom-Center: Camera View Presets */}
           {doc.views.length > 0 && (

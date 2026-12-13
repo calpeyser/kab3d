@@ -128,6 +128,7 @@ export const Kab3DPartzufSchema = z.object({
   shellRadius: z.number().positive().optional(),
   shellHeight: z.number().positive().optional(),
   azimuthDeg: z.number().default(0),
+  kedushahScore: z.number().min(0).max(100).default(50),
   origin: Vec3Schema,
   bounds: Vec3Schema.default([2.6, 4.4, 1.4]),
   color: HexColorSchema.default("#b89b5e"),
@@ -361,6 +362,19 @@ export const Kab3DMetadataSchema = z.object({
 });
 export type Kab3DMetadata = z.infer<typeof Kab3DMetadataSchema>;
 
+export const Kab3DKedushahLevelSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  hebrew: z.string().default(""),
+  y: z.number(),
+  radius: z.number().positive().default(6.8),
+  kedushahScore: z.number().min(0).max(100).default(50),
+  color: HexColorSchema.default("#b89b5e"),
+  isKlipahZone: z.boolean().default(false),
+  description: z.string().default(""),
+});
+export type Kab3DKedushahLevel = z.infer<typeof Kab3DKedushahLevelSchema>;
+
 export const Kab3DDocumentSchema = z.object({
   schemaVersion: z.enum(["kab3d/v1", "kab3d/v2"]).default("kab3d/v2"),
   metadata: Kab3DMetadataSchema,
@@ -375,6 +389,7 @@ export const Kab3DDocumentSchema = z.object({
     initialCamera: { position: [0, 0.5, 16], target: [0, 0, 0] },
   }),
   partzufim: z.array(Kab3DPartzufSchema).default([]),
+  kedushahLevels: z.array(Kab3DKedushahLevelSchema).default([]),
   pillars: z.array(Kab3DPillarSchema).default([]),
   worlds: z.array(Kab3DWorldSchema).default([]),
   groups: z.array(Kab3DGroupSchema).default([]),
@@ -495,6 +510,14 @@ export const Kab3DOperationSchema = z.discriminatedUnion("op", [
   }),
   z.object({
     op: z.literal("remove_annotation"),
+    id: z.string().min(1),
+  }),
+  z.object({
+    op: z.literal("add_kedushah_level"),
+    level: Kab3DKedushahLevelSchema,
+  }),
+  z.object({
+    op: z.literal("remove_kedushah_level"),
     id: z.string().min(1),
   }),
   z.object({
