@@ -80,6 +80,36 @@ export default function InspectorCard({
           </p>
         )}
 
+        {p.subPartzufim && p.subPartzufim.length > 0 && (
+          <div className="mt-3 border-t border-white/10 pt-2.5">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-gold-400">
+              Expanded Sub-Partzufim ({p.subPartzufim.length})
+            </div>
+            <div className="mt-1.5 space-y-1.5">
+              {p.subPartzufim.map((sub) => (
+                <div
+                  key={sub.id}
+                  className="rounded-md border border-white/10 bg-obsidian-950/60 px-2.5 py-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-serif font-medium text-stone-100">
+                      {sub.name}
+                    </span>
+                    {sub.hebrew && (
+                      <span className="text-stone-300">{sub.hebrew}</span>
+                    )}
+                  </div>
+                  {sub.description && (
+                    <p className="mt-0.5 text-[10px] text-stone-400">
+                      {sub.description}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="mt-3 flex items-center gap-3 border-t border-white/10 pt-2.5 text-[11px] text-stone-400">
           <span className="flex items-center gap-1">
             <Layers className="h-3 w-3 text-gold-400" />

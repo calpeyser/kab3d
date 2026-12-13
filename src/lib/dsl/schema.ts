@@ -14,6 +14,9 @@ export const NodeKindSchema = z.enum([
   "world_anchor",
   "vessel",
   "light",
+  "chashmal",
+  "nogah",
+  "klipah",
   "custom",
 ]);
 export type NodeKind = z.infer<typeof NodeKindSchema>;
@@ -92,9 +95,29 @@ export const PartzufRoleSchema = z.enum([
   "zeir_anpin",
   "nukva_back",
   "nukva_front",
+  "chashmal_buffer",
+  "nogah_levush",
+  "klipah_shell",
   "custom",
 ]);
 export type PartzufRole = z.infer<typeof PartzufRoleSchema>;
+
+export const PartzufDomainSchema = z.enum([
+  "kedushah",
+  "chashmal",
+  "nogah",
+  "klipah",
+]);
+export type PartzufDomain = z.infer<typeof PartzufDomainSchema>;
+
+export const SubPartzufSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  hebrew: z.string().default(""),
+  yOffset: z.number().default(0),
+  description: z.string().default(""),
+});
+export type SubPartzuf = z.infer<typeof SubPartzufSchema>;
 
 export const PartzufOrientationSchema = z.enum([
   "back",
@@ -122,6 +145,7 @@ export const Kab3DPartzufSchema = z.object({
   hebrew: z.string().default(""),
   persona: z.string().default(""),
   role: PartzufRoleSchema.default("custom"),
+  domain: PartzufDomainSchema.default("kedushah"),
   rank: z.number().int().min(1).max(30).default(1),
   orientation: PartzufOrientationSchema.default("center"),
   envelope: PartzufEnvelopeSchema.default("cylinder"),
@@ -136,6 +160,7 @@ export const Kab3DPartzufSchema = z.object({
   showFrame: z.boolean().default(true),
   enclothesIn: z.string().optional(),
   sefirahRoot: z.string().default(""),
+  subPartzufim: z.array(SubPartzufSchema).default([]),
   description: z.string().default(""),
   sources: z.array(z.string()).default([]),
 });
@@ -180,6 +205,8 @@ export const EdgeKindSchema = z.enum([
   "zivug_panim",
   "zivug_achor",
   "mochin_descent",
+  "chashmal_shield",
+  "klipah_attachment",
 ]);
 export type EdgeKind = z.infer<typeof EdgeKindSchema>;
 
@@ -189,6 +216,7 @@ export const EdgeScopeSchema = z.enum([
   "hitlabshut",
   "zivug",
   "achor_panim",
+  "klipah_attachment",
   "general",
 ]);
 export type EdgeScope = z.infer<typeof EdgeScopeSchema>;

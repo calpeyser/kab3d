@@ -51,7 +51,7 @@ interface Kab3DViewportProps {
 
 interface ProjectedLabel {
   id: string;
-  kind: "node" | "edge" | "annotation" | "partzuf" | "axis" | "kedushah";
+  kind: "node" | "edge" | "annotation" | "partzuf" | "subpartzuf" | "axis" | "kedushah";
   x: number;
   y: number;
   visible: boolean;
@@ -547,12 +547,21 @@ export default function Kab3DViewport({
         );
         pGroup.add(new THREE.Mesh(cylGeo, fillMat));
 
-        // Crisp top & bottom architectural rim arcs
-        const rimLineMat = new THREE.LineBasicMaterial({
-          color: partzuf.color,
-          transparent: true,
-          opacity: Math.min(0.55, partzuf.opacity * 3.2),
-        });
+        // Crisp top & bottom architectural rim arcs (dashed for outer Klipah rings)
+        const isKlipahShell = partzuf.domain === "klipah";
+        const rimLineMat = isKlipahShell
+          ? new THREE.LineDashedMaterial({
+              color: partzuf.color,
+              dashSize: 0.35,
+              gapSize: 0.2,
+              transparent: true,
+              opacity: Math.min(0.65, partzuf.opacity * 3.6),
+            })
+          : new THREE.LineBasicMaterial({
+              color: partzuf.color,
+              transparent: true,
+              opacity: Math.min(0.55, partzuf.opacity * 3.2),
+            });
         lineMats.push(rimLineMat);
 
         const segs = env === "cylinder" ? 72 : 40;
@@ -563,7 +572,9 @@ export default function Kab3DViewport({
             pts.push(new THREE.Vector3(Math.sin(ang) * r, yOff, Math.cos(ang) * r));
           }
           const rimGeo = new THREE.BufferGeometry().setFromPoints(pts);
-          pGroup.add(new THREE.Line(rimGeo, rimLineMat));
+          const rimLine = new THREE.Line(rimGeo, rimLineMat);
+          if (isKlipahShell) rimLine.computeLineDistances();
+          pGroup.add(rimLine);
         }
 
         // Subtle vertical meridian ribs (2 for arcs, 4 for full cylinders)
@@ -1048,6 +1059,34 @@ export default function Kab3DViewport({
               dimmed,
               expanded: expandedSet.has(p.id),
             });
+
+            // 1b. When this circle is expanded, project its constituent Sub-Partzufim along the shell!
+            if (expandedSet.has(p.id) && p.subPartzufim.length > 0) {
+              const subAngleOffset = p.azimuthDeg === 180 ? 210 : (p.azimuthDeg ?? 0) + 28;
+              const subRad = (subAngleOffset * Math.PI) / 180;
+              const sr = Math.max(1.2, r);
+              for (const sub of p.subPartzufim) {
+                projectVec.set(
+                  p.origin[0] + Math.sin(subRad) * sr,
+                  p.origin[1] + sub.yOffset,
+                  p.origin[2] + Math.cos(subRad) * sr
+                );
+                projectVec.project(camera);
+                const subVis = projectVec.z < 1 && projectVec.z > -1;
+                nextLabels.push({
+                  id: `sub:${p.id}:${sub.id}`,
+                  kind: "subpartzuf",
+                  x: (projectVec.x * 0.5 + 0.5) * w,
+                  y: (-projectVec.y * 0.5 + 0.5) * h,
+                  visible: subVis,
+                  title: sub.name,
+                  hebrew: sub.hebrew,
+                  color: p.color,
+                  isSelected: false,
+                  dimmed,
+                });
+              }
+            }
           }
 
           // 2. Node labels — show for expanded Partzufim, junction nodes in active facets, or selected node
@@ -1267,6 +1306,32 @@ export default function Kab3DViewport({
                 >
                   {lbl.title}
                 </div>
+              </div>
+            );
+          }
+
+          if (lbl.kind === "subpartzuf") {
+            return (
+              <div
+                key={lbl.id}
+                style={{
+                  transform: `translate(-50%, -50%) translate(${lbl.x}px, ${lbl.y}px)`,
+                  borderColor: `${lbl.color}80`,
+                  opacity: lbl.dimmed ? 0.25 : 0.95,
+                }}
+                className="absolute top-0 left-0 rounded border bg-stone-950/88 px-2 py-0.5 text-center backdrop-blur-sm"
+              >
+                <div
+                  className="whitespace-nowrap font-serif text-[10px] font-semibold"
+                  style={{ color: lbl.color }}
+                >
+                  {lbl.title}
+                </div>
+                {layers.showHebrew && lbl.hebrew && (
+                  <div className="whitespace-nowrap text-[10px] text-stone-300">
+                    {lbl.hebrew}
+                  </div>
+                )}
               </div>
             );
           }

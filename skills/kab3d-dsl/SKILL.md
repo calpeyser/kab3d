@@ -60,7 +60,9 @@ Each Partzuf is a full 10-Sephirot structural garment in **one unified concentri
 - Key fields:
   - `id` (lowercase slug, unique)
   - `name`, `hebrew`, `persona`
-  - `role`: `"supernal" | "mochin" | "zeir_anpin" | "nukva_back" | "nukva_front" | "custom"`
+  - `role`: `"supernal" | "mochin" | "zeir_anpin" | "nukva_back" | "nukva_front" | "chashmal_buffer" | "nogah_levush" | "klipah_shell" | "custom"`
+  - `domain`: `"kedushah" | "chashmal" | "nogah" | "klipah"` (drives shell styling: solid brass/stone for Kedushah, warm gold shield for Chashmal, twilight amber for Klipat Nogah Levushim, dashed dark crimson for Outer Klipot!)
+  - `subPartzufim`: array of `{ id, name, hebrew, yOffset, description }` — when a user clicks any concentric circle, it expands into both its `subPartzufim` (e.g., *Abba* → *Abba Ila'ah* & *Yisrael Saba*; *Imma* → *Imma Ila'ah* & *Tevunah*; *Zeir Anpin* → *Yisrael* & *Yaakov*; *Klipat Nogah* → *Bilhah*, *Zilpah*, *Shedim Yehuda'im*; *Outer Klipot* → *Shnei Nashim Meraglim*, *Shedim Nochriyim*, *3 Impure Klipot*) and its internal 10 Sephirot!
   - `rank`: integer `1..30` (holiness/enclothing order — also drives the interactive "Peel Outer Garments" slider!)
   - `orientation`: `"back" | "center" | "front" | "right" | "left"`
   - `envelope`: `"cylinder" | "arc_back" | "arc_front" | "box"` (use `"cylinder"` for full surrounding garments, `"arc_back"` for rear `-Z` garments like Leah, `"arc_front"` for front `+Z` garments like Rachel/Malchus)
