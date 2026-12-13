@@ -145,17 +145,19 @@ Named camera presets the user can click to smoothly fly to:
 
 | # | Sephirah | Hebrew | Pillar | Divine Name | Soul Level | Traditional Color / Luminous Palette |
 |---|----------|--------|--------|-------------|------------|--------------------------------------|
-| 1 | Keter | כתר | Center | Ehyeh (אהיה) | Yechidah | Pure Brilliant White (`#f8fafc`) |
-| 2 | Chochmah | חכמה | Right | Yah (יה) | Chayah | Starlight Silver / Pale Blue (`#94a3b8`) |
-| 3 | Binah | בינה | Left | YHVH Elohim | Neshamah | Deep Indigo / Sapphire (`#6366f1`) |
-| — | Da'at | דעת | Center | (Hidden Union) | Bridge | Translucent Violet Crystal (`#c4b5fd`, wireframe) |
-| 4 | **Chesed** | חסד | Right | El (אל) | Ruach | Luminous Azure / White-Blue (`#60a5fa`) |
-| 5 | **Gevurah** | גבורה | Left | Elohim (אלהים) | Ruach | Crimson Fire (`#ef4444`) |
-| 6 | **Tiferet** | תפארת | Center | YHVH (יהוה) | Ruach (Heart) | Radiant Solar Gold (`#f5c542`) |
-| 7 | **Netzach** | נצח | Right | YHVH Tzva'ot | Nefesh/Ruach | Emerald Green (`#10b981`) |
-| 8 | **Hod** | הוד | Left | Elohim Tzva'ot | Nefesh/Ruach | Burnished Amber / Orange (`#f97316`) |
-| 9 | **Yesod** | יסוד | Center | El Chai / Shaddai | Nefesh | Royal Violet (`#a855f7`) |
-| 10 | **Malchut** | מלכות | Center | Adonai (אדני) | Nefesh | Sapphire-Teal / Earth & Gold (`#38bdf8`) |
+| 1 | Keter | כתר | Center | Ehyeh (אהיה) | Yechidah | Warm Alabaster / Ivory (`#e5e0d5`) |
+| 2 | Chochmah | חכמה | Right | Yah (יה) | Chayah | Cool Silver-Stone (`#9ca3af`) |
+| 3 | Binah | בינה | Left | YHVH Elohim | Neshamah | Deep Indigo (`#525b88`) |
+| — | Da'at | דעת | Center | (Hidden Union) | Bridge | Pale Parchment-Violet (`#9c94b8`, translucent wireframe) |
+| 4 | **Chesed** | חסד | Right | El (אל) | Ruach | Mineral Lapis Blue (`#5b7fa6`) |
+| 5 | **Gevurah** | גבורה | Left | Elohim (אלהים) | Ruach | Deep Carnelian / Vermilion (`#a6443e`) |
+| 6 | **Tiferet** | תפארת | Center | YHVH (יהוה) | Ruach (Heart) | Antique Burnished Gold (`#c9a24b`) |
+| 7 | **Netzach** | נצח | Right | YHVH Tzva'ot | Nefesh/Ruach | Sage / Malachite (`#4b856b`) |
+| 8 | **Hod** | הוד | Left | Elohim Tzva'ot | Nefesh/Ruach | Warm Ochre / Terracotta (`#b87642`) |
+| 9 | **Yesod** | יסוד | Center | El Chai / Shaddai | Nefesh | Muted Amethyst / Plum (`#7d5f94`) |
+| 10 | **Malchut** | מלכות | Center | Adonai (אדני) | Nefesh | Deep Slate-Teal (`#4d7c8a`) |
+
+*Aesthetic guidance: Favor classical pigment, mineral, and antique brass tones on a calm slate background (`#12141a`), with restrained `emissiveIntensity` (`0.15–0.35`) and `stars: false` so the diagram reads like an architectural museum model or illuminated manuscript rather than sci-fi neon.*
 
 *(Bold entries #4–#10 are the **Seven Sephirot of Construction — Sheva Sephirot HaBinyan / Middot**.)*
 

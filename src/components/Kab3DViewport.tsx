@@ -53,22 +53,22 @@ interface ProjectedLabel {
 function createNodeGeometry(kind: NodeGeometry, radius: number): THREE.BufferGeometry {
   switch (kind) {
     case "octahedron":
-      return new THREE.OctahedronGeometry(radius * 1.12, 0);
+      return new THREE.OctahedronGeometry(radius * 1.08, 0);
     case "icosahedron":
-      return new THREE.IcosahedronGeometry(radius * 1.06, 0);
+      return new THREE.IcosahedronGeometry(radius * 1.04, 0);
     case "dodecahedron":
-      return new THREE.DodecahedronGeometry(radius * 1.06, 0);
+      return new THREE.DodecahedronGeometry(radius * 1.04, 0);
     case "torus":
-      return new THREE.TorusGeometry(radius * 0.82, radius * 0.28, 20, 48);
+      return new THREE.TorusGeometry(radius * 0.8, radius * 0.24, 24, 56);
     case "crystal": {
-      const geo = new THREE.OctahedronGeometry(radius, 0);
-      geo.scale(0.82, 1.45, 0.82);
+      const geo = new THREE.OctahedronGeometry(radius * 0.96, 0);
+      geo.scale(0.84, 1.38, 0.84);
       return geo;
     }
     case "ringed_sphere":
     case "sphere":
     default:
-      return new THREE.SphereGeometry(radius, 36, 36);
+      return new THREE.SphereGeometry(radius, 48, 48);
   }
 }
 
@@ -89,12 +89,16 @@ function buildEdgeCurve(
     const points: THREE.Vector3[] = [];
     const steps = 28;
     const dir = new THREE.Vector3().subVectors(toPos, fromPos);
-    const up = Math.abs(dir.clone().normalize().y) > 0.9
-      ? new THREE.Vector3(1, 0, 0)
-      : new THREE.Vector3(0, 1, 0);
+    const up =
+      Math.abs(dir.clone().normalize().y) > 0.9
+        ? new THREE.Vector3(1, 0, 0)
+        : new THREE.Vector3(0, 1, 0);
     const perp1 = new THREE.Vector3().crossVectors(dir, up).normalize();
     const perp2 = new THREE.Vector3().crossVectors(dir, perp1).normalize();
-    const amp = Math.max(0.25, new THREE.Vector3(...edge.curveOffset).length() || 0.35);
+    const amp = Math.max(
+      0.22,
+      new THREE.Vector3(...edge.curveOffset).length() || 0.3
+    );
 
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
@@ -109,31 +113,6 @@ function buildEdgeCurve(
   }
 
   return new THREE.LineCurve3(fromPos, toPos);
-}
-
-function createGlowTexture(): THREE.CanvasTexture {
-  const size = 128;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext("2d")!;
-  const grad = ctx.createRadialGradient(
-    size / 2,
-    size / 2,
-    0,
-    size / 2,
-    size / 2,
-    size / 2
-  );
-  grad.addColorStop(0, "rgba(255, 255, 255, 0.95)");
-  grad.addColorStop(0.25, "rgba(255, 255, 255, 0.45)");
-  grad.addColorStop(0.6, "rgba(255, 255, 255, 0.1)");
-  grad.addColorStop(1, "rgba(255, 255, 255, 0)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-  return tex;
 }
 
 export default function Kab3DViewport({
@@ -156,7 +135,6 @@ export default function Kab3DViewport({
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
-  // Camera tween target ref
   const tweenRef = useRef<{
     active: boolean;
     startTime: number;
@@ -170,7 +148,6 @@ export default function Kab3DViewport({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
 
-  // Trigger camera tween when activeView changes
   useEffect(() => {
     if (!activeView || !cameraRef.current || !controlsRef.current) return;
     tweenRef.current = {
@@ -184,7 +161,6 @@ export default function Kab3DViewport({
     };
   }, [activeView]);
 
-  // Main Three.js scene lifecycle — rebuilds cleanly when `doc` changes
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -195,12 +171,14 @@ export default function Kab3DViewport({
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(doc.scene.background);
     if (doc.scene.fogDensity > 0) {
-      scene.fog = new THREE.FogExp2(doc.scene.fogColor, doc.scene.fogDensity);
+      scene.fog = new THREE.FogExp2(
+        doc.scene.fogColor,
+        Math.min(doc.scene.fogDensity, 0.016)
+      );
     }
 
-    const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 200);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 200);
     if (cameraRef.current) {
-      // Preserve user's camera angle across live DSL edits unless structure ID changed
       camera.position.copy(cameraRef.current.position);
     } else {
       camera.position.set(...doc.scene.initialCamera.position);
@@ -214,18 +192,19 @@ export default function Kab3DViewport({
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.0;
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
+    // Subtle optional bloom (only active when user enables it in Display Layers)
     const composer = new EffectComposer(renderer);
     const renderPass = new RenderPass(scene, camera);
     composer.addPass(renderPass);
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      doc.scene.bloomStrength,
-      0.55,
-      0.22
+      Math.min(doc.scene.bloomStrength, 0.28),
+      0.4,
+      0.65
     );
     composer.addPass(bloomPass);
 
@@ -242,60 +221,52 @@ export default function Kab3DViewport({
     controls.update();
     controlsRef.current = controls;
 
-    // Lighting
-    const ambient = new THREE.AmbientLight(0xdbeafe, doc.scene.ambientLight);
-    scene.add(ambient);
+    // Warm, balanced gallery/studio lighting (replaces sci-fi colored point lights)
+    const hemiLight = new THREE.HemisphereLight(
+      0xf6f1e7,
+      0x1e222d,
+      Math.max(0.85, doc.scene.ambientLight)
+    );
+    scene.add(hemiLight);
 
-    const keyLight = new THREE.PointLight(0xfff5d6, 32, 60, 1.4);
-    keyLight.position.set(8, 12, 12);
+    const keyLight = new THREE.DirectionalLight(0xfff6e5, 1.45);
+    keyLight.position.set(7, 12, 10);
     scene.add(keyLight);
 
-    const fillLight = new THREE.PointLight(0x60a5fa, 18, 55, 1.5);
-    fillLight.position.set(-10, -4, 8);
+    const fillLight = new THREE.DirectionalLight(0xd6dfed, 0.55);
+    fillLight.position.set(-9, 2, 7);
     scene.add(fillLight);
 
-    const rimLight = new THREE.PointLight(0xc084fc, 16, 55, 1.5);
-    rimLight.position.set(0, 6, -12);
-    scene.add(rimLight);
+    const backLight = new THREE.DirectionalLight(0xe5d8c0, 0.45);
+    backLight.position.set(0, -6, -10);
+    scene.add(backLight);
 
-    const glowTex = createGlowTexture();
-
-    // Starfield
+    // Optional understated dust/stars only if explicitly enabled in DSL
     if (doc.scene.stars) {
-      const starCount = 1100;
+      const starCount = 320;
       const positions = new Float32Array(starCount * 3);
-      const colors = new Float32Array(starCount * 3);
       for (let i = 0; i < starCount; i++) {
-        const r = 24 + Math.random() * 65;
+        const r = 30 + Math.random() * 55;
         const theta = Math.random() * Math.PI * 2;
         const phi = Math.acos(2 * Math.random() - 1);
         positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
         positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
         positions[i * 3 + 2] = r * Math.cos(phi);
-
-        const tint = Math.random();
-        const c = new THREE.Color(
-          tint > 0.7 ? "#fef08a" : tint > 0.35 ? "#bfdbfe" : "#e9d5ff"
-        );
-        colors[i * 3] = c.r;
-        colors[i * 3 + 1] = c.g;
-        colors[i * 3 + 2] = c.b;
       }
       const starGeo = new THREE.BufferGeometry();
       starGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-      starGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
       const starMat = new THREE.PointsMaterial({
-        size: 0.14,
-        vertexColors: true,
+        size: 0.08,
+        color: 0xd8d2c5,
         transparent: true,
-        opacity: 0.75,
+        opacity: 0.28,
         depthWrite: false,
       });
       scene.add(new THREE.Points(starGeo, starMat));
     }
 
     if (doc.scene.showGrid) {
-      const grid = new THREE.GridHelper(20, 20, 0x263459, 0x111a33);
+      const grid = new THREE.GridHelper(18, 18, 0x2b303d, 0x1b1f29);
       grid.position.y = -5.5;
       scene.add(grid);
     }
@@ -306,46 +277,35 @@ export default function Kab3DViewport({
     const groupsGroup = new THREE.Group();
     scene.add(pillarsGroup, worldsGroup, groupsGroup);
 
-    // Build Pillars
+    // Build Pillars — fine architectural drafting lines
     const yValues = doc.nodes.map((n) => n.position[1]);
-    const minY = yValues.length ? Math.min(...yValues) - 2.0 : -6;
-    const maxY = yValues.length ? Math.max(...yValues) + 2.0 : 6;
-    const pillarHeight = Math.max(10, maxY - minY);
+    const minY = yValues.length ? Math.min(...yValues) - 1.6 : -6;
+    const maxY = yValues.length ? Math.max(...yValues) + 1.6 : 6;
+    const pillarHeight = Math.max(9, maxY - minY);
     const pillarCenterY = (minY + maxY) / 2;
 
     for (const pillar of doc.pillars) {
       if (!pillar.visible) continue;
-      const geo = new THREE.CylinderGeometry(0.03, 0.03, pillarHeight, 12, 1, true);
+      const geo = new THREE.CylinderGeometry(0.012, 0.012, pillarHeight, 8, 1, true);
       const mat = new THREE.MeshBasicMaterial({
         color: pillar.color,
         transparent: true,
-        opacity: 0.18,
+        opacity: 0.22,
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(pillar.x, pillarCenterY, -0.5);
       pillarsGroup.add(mesh);
-
-      const haloGeo = new THREE.CylinderGeometry(0.14, 0.14, pillarHeight, 12, 1, true);
-      const haloMat = new THREE.MeshBasicMaterial({
-        color: pillar.color,
-        transparent: true,
-        opacity: 0.05,
-        depthWrite: false,
-      });
-      const halo = new THREE.Mesh(haloGeo, haloMat);
-      halo.position.set(pillar.x, pillarCenterY, -0.5);
-      pillarsGroup.add(halo);
     }
 
-    // Build Worlds (Horizontal Cosmic Planes)
+    // Build Worlds — delicate antique astrolabe / drafting rings
     for (const world of doc.worlds) {
       if (!world.visible) continue;
-      const discGeo = new THREE.CircleGeometry(world.radius, 64);
+      const discGeo = new THREE.CircleGeometry(world.radius, 72);
       const discMat = new THREE.MeshBasicMaterial({
         color: world.color,
         transparent: true,
-        opacity: world.opacity * 0.45,
+        opacity: Math.min(0.045, world.opacity * 0.25),
         side: THREE.DoubleSide,
         depthWrite: false,
       });
@@ -354,11 +314,15 @@ export default function Kab3DViewport({
       disc.position.y = world.y;
       worldsGroup.add(disc);
 
-      const ringGeo = new THREE.RingGeometry(world.radius - 0.04, world.radius, 72);
+      const ringGeo = new THREE.RingGeometry(
+        world.radius - 0.022,
+        world.radius,
+        96
+      );
       const ringMat = new THREE.MeshBasicMaterial({
         color: world.color,
         transparent: true,
-        opacity: Math.min(0.65, world.opacity * 2.2),
+        opacity: Math.min(0.32, world.opacity * 1.4),
         side: THREE.DoubleSide,
         depthWrite: false,
       });
@@ -368,11 +332,10 @@ export default function Kab3DViewport({
       worldsGroup.add(ring);
     }
 
-    // Node lookup
     const nodeMap = new Map<string, Kab3DNode>();
     for (const n of doc.nodes) nodeMap.set(n.id, n);
 
-    // Build Group Hulls (Triads / Partzufim)
+    // Build Group Hulls — subtle parchment-like geometric planes
     for (const group of doc.groups) {
       if (!group.showHull || group.nodeIds.length < 3) continue;
       const pts = group.nodeIds
@@ -387,22 +350,21 @@ export default function Kab3DViewport({
         const triMat = new THREE.MeshBasicMaterial({
           color: group.color,
           transparent: true,
-          opacity: group.opacity,
+          opacity: Math.min(0.075, group.opacity * 0.65),
           side: THREE.DoubleSide,
           depthWrite: false,
         });
         groupsGroup.add(new THREE.Mesh(triGeo, triMat));
       } else if (pts.length > 3) {
-        // Compute centroid + bounding sphere aura
         const center = new THREE.Vector3();
         pts.forEach((p) => center.add(p));
         center.divideScalar(pts.length);
-        const maxDist = Math.max(...pts.map((p) => p.distanceTo(center))) + 0.9;
+        const maxDist = Math.max(...pts.map((p) => p.distanceTo(center))) + 0.8;
         const hullGeo = new THREE.SphereGeometry(maxDist, 24, 24);
         const hullMat = new THREE.MeshBasicMaterial({
           color: group.color,
           transparent: true,
-          opacity: group.opacity * 0.6,
+          opacity: Math.min(0.08, group.opacity * 0.45),
           wireframe: true,
           depthWrite: false,
         });
@@ -412,7 +374,7 @@ export default function Kab3DViewport({
       }
     }
 
-    // Build Nodes
+    // Build Nodes — tactile carved mineral / ceramic / satin-brass aesthetic
     const interactiveMeshes: THREE.Object3D[] = [];
     const animatedOrbitals: { mesh: THREE.Object3D; speed: number }[] = [];
     const nodeMeshes = new Map<string, THREE.Mesh>();
@@ -422,14 +384,13 @@ export default function Kab3DViewport({
       nodeGroup.position.set(...node.position);
 
       const geo = createNodeGeometry(node.geometry, node.radius);
-      const mat = new THREE.MeshPhysicalMaterial({
+      const mat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(node.color),
         emissive: new THREE.Color(node.emissive),
-        emissiveIntensity: node.emissiveIntensity,
-        roughness: 0.22,
-        metalness: 0.18,
-        clearcoat: 0.7,
-        clearcoatRoughness: 0.15,
+        // Restrained internal warmth instead of sci-fi neon glow
+        emissiveIntensity: Math.min(0.22, node.emissiveIntensity * 0.28),
+        roughness: 0.46,
+        metalness: 0.14,
         transparent: node.opacity < 1 || node.wireframe,
         opacity: node.opacity,
         wireframe: node.wireframe,
@@ -441,54 +402,47 @@ export default function Kab3DViewport({
       interactiveMeshes.push(mesh);
       nodeMeshes.set(node.id, mesh);
 
-      // Soft outer aura sprite
-      const spriteMat = new THREE.SpriteMaterial({
-        map: glowTex,
-        color: new THREE.Color(node.color),
-        transparent: true,
-        opacity: 0.34,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const sprite = new THREE.Sprite(spriteMat);
-      const spriteScale = node.radius * 3.4;
-      sprite.scale.set(spriteScale, spriteScale, 1);
-      nodeGroup.add(sprite);
-
-      // Default subtle equatorial ring for ringed_sphere if no custom orbitals provided
+      // Delicate brass/hairline rings (only subtle slow drift)
       const rings =
         node.orbitals.length > 0
           ? node.orbitals
           : node.geometry === "ringed_sphere"
           ? [
               {
-                radius: node.radius * 1.45,
-                tube: 0.018,
-                color: node.color,
-                opacity: 0.5,
-                tilt: [1.2, 0.2, 0] as [number, number, number],
-                speed: 0.25,
+                radius: node.radius * 1.38,
+                tube: 0.011,
+                color: "#c9a24b",
+                opacity: 0.36,
+                tilt: [1.35, 0.15, 0] as [number, number, number],
+                speed: 0.06,
               },
             ]
           : [];
 
       for (const orb of rings) {
-        const orbGeo = new THREE.TorusGeometry(orb.radius, orb.tube, 14, 72);
-        const orbMat = new THREE.MeshBasicMaterial({
+        const orbGeo = new THREE.TorusGeometry(
+          orb.radius,
+          Math.min(orb.tube, 0.013),
+          14,
+          80
+        );
+        const orbMat = new THREE.MeshStandardMaterial({
           color: orb.color,
+          roughness: 0.45,
+          metalness: 0.45,
           transparent: true,
-          opacity: orb.opacity,
+          opacity: Math.min(0.45, orb.opacity * 0.72),
         });
         const orbMesh = new THREE.Mesh(orbGeo, orbMat);
         orbMesh.rotation.set(orb.tilt[0], orb.tilt[1], orb.tilt[2]);
         nodeGroup.add(orbMesh);
-        animatedOrbitals.push({ mesh: orbMesh, speed: orb.speed });
+        animatedOrbitals.push({ mesh: orbMesh, speed: orb.speed * 0.25 });
       }
 
       scene.add(nodeGroup);
     }
 
-    // Build Edges + Flowing Light Particles
+    // Build Edges — refined architectural rods & hairline curves
     interface FlowParticle {
       mesh: THREE.Mesh;
       curve: THREE.Curve<THREE.Vector3>;
@@ -498,7 +452,7 @@ export default function Kab3DViewport({
     }
     const flowParticles: FlowParticle[] = [];
     const edgeMidpoints = new Map<string, THREE.Vector3>();
-    const particleGeo = new THREE.SphereGeometry(0.085, 12, 12);
+    const particleGeo = new THREE.SphereGeometry(0.048, 12, 12);
 
     for (const edge of doc.edges) {
       const fromNode = nodeMap.get(edge.from);
@@ -511,14 +465,14 @@ export default function Kab3DViewport({
       edgeMidpoints.set(edge.id, curve.getPoint(0.5));
 
       if (edge.dashed) {
-        const pts = curve.getPoints(40);
+        const pts = curve.getPoints(44);
         const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
         const lineMat = new THREE.LineDashedMaterial({
           color: edge.color,
-          dashSize: 0.22,
+          dashSize: 0.18,
           gapSize: 0.14,
           transparent: true,
-          opacity: edge.opacity,
+          opacity: Math.min(0.6, edge.opacity * 0.8),
         });
         const line = new THREE.Line(lineGeo, lineMat);
         line.computeLineDistances();
@@ -526,15 +480,21 @@ export default function Kab3DViewport({
         scene.add(line);
         interactiveMeshes.push(line);
       } else {
-        const tubeGeo = new THREE.TubeGeometry(curve, 36, edge.radius, 10, false);
+        const tubeGeo = new THREE.TubeGeometry(
+          curve,
+          36,
+          Math.max(0.016, edge.radius * 0.68),
+          10,
+          false
+        );
         const tubeMat = new THREE.MeshStandardMaterial({
           color: new THREE.Color(edge.color),
           emissive: new THREE.Color(edge.color),
-          emissiveIntensity: edge.kind === "lightning" ? 1.4 : 0.55,
-          roughness: 0.3,
-          metalness: 0.2,
+          emissiveIntensity: edge.kind === "lightning" ? 0.35 : 0.08,
+          roughness: 0.55,
+          metalness: 0.25,
           transparent: true,
-          opacity: edge.opacity,
+          opacity: Math.min(0.85, edge.opacity * 0.92),
         });
         const tube = new THREE.Mesh(tubeGeo, tubeMat);
         tube.userData = { entityType: "edge", id: edge.id };
@@ -542,10 +502,11 @@ export default function Kab3DViewport({
         interactiveMeshes.push(tube);
       }
 
-      // Flowing light beads
       if (edge.flowSpeed > 0) {
         const beadMat = new THREE.MeshBasicMaterial({
-          color: edge.kind === "lightning" ? "#ffffff" : edge.color,
+          color: edge.kind === "lightning" ? "#f5e6c4" : edge.color,
+          transparent: true,
+          opacity: 0.78,
         });
         const count = edge.direction === "bidirectional" ? 2 : 1;
         for (let i = 0; i < count; i++) {
@@ -557,7 +518,7 @@ export default function Kab3DViewport({
           flowParticles.push({
             mesh: bead,
             curve,
-            speed: edge.flowSpeed * 0.22,
+            speed: edge.flowSpeed * 0.11,
             offset: (i * 0.5 + Math.random() * 0.4) % 1,
             reverse,
           });
@@ -565,7 +526,7 @@ export default function Kab3DViewport({
       }
     }
 
-    // Raycasting for click + hover
+    // Raycasting
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
@@ -588,7 +549,7 @@ export default function Kab3DViewport({
         e.clientX - pointerDownPos.x,
         e.clientY - pointerDownPos.y
       );
-      if (dist > 6) return; // Was an orbit drag, not a click
+      if (dist > 6) return;
       const hit = getHit(e);
       if (!hit) {
         onSelectRef.current(null);
@@ -618,7 +579,6 @@ export default function Kab3DViewport({
     renderer.domElement.addEventListener("pointerup", handlePointerUp);
     renderer.domElement.addEventListener("pointermove", handlePointerMove);
 
-    // Resize observer
     const resizeObserver = new ResizeObserver(() => {
       if (!container) return;
       const w = container.clientWidth;
@@ -631,11 +591,9 @@ export default function Kab3DViewport({
     });
     resizeObserver.observe(container);
 
-    // Animation Loop
     let rafId = 0;
     let lastTime = performance.now();
     let labelFrameCounter = 0;
-
     const projectVec = new THREE.Vector3();
 
     const animate = (now: number) => {
@@ -643,7 +601,6 @@ export default function Kab3DViewport({
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      // Smooth camera view tween
       if (tweenRef.current?.active) {
         const t = Math.min(
           1,
@@ -665,12 +622,10 @@ export default function Kab3DViewport({
 
       controls.update();
 
-      // Layer visibility sync
       pillarsGroup.visible = layersRef.current.showPillars;
       worldsGroup.visible = layersRef.current.showWorlds;
       groupsGroup.visible = layersRef.current.showGroups;
 
-      // Rotate orbitals & subtle node breathing
       for (const orb of animatedOrbitals) {
         orb.mesh.rotation.z += orb.speed * dt;
       }
@@ -678,14 +633,13 @@ export default function Kab3DViewport({
       const sel = selectedRef.current;
       nodeMeshes.forEach((mesh, id) => {
         const isSel = sel?.type === "node" && sel.item.id === id;
-        const targetScale = isSel ? 1.18 + Math.sin(now * 0.005) * 0.04 : 1.0;
+        const targetScale = isSel ? 1.12 : 1.0;
         mesh.scale.lerp(
           new THREE.Vector3(targetScale, targetScale, targetScale),
           0.12
         );
       });
 
-      // Animate flowing light particles
       const showFlow = layersRef.current.animateFlow;
       for (const fp of flowParticles) {
         fp.mesh.visible = showFlow;
@@ -695,15 +649,13 @@ export default function Kab3DViewport({
         fp.curve.getPointAt(u, fp.mesh.position);
       }
 
-      // Render with or without bloom
       if (layersRef.current.enableBloom) {
-        bloomPass.strength = doc.scene.bloomStrength;
+        bloomPass.strength = Math.min(doc.scene.bloomStrength, 0.28);
         composer.render();
       } else {
         renderer.render(scene, camera);
       }
 
-      // Project 2D screen labels every 2 frames for smooth 30fps DOM updates without React thrash
       labelFrameCounter++;
       if (labelFrameCounter % 2 === 0 && container) {
         const w = container.clientWidth;
@@ -714,7 +666,7 @@ export default function Kab3DViewport({
           for (const node of doc.nodes) {
             projectVec.set(
               node.position[0],
-              node.position[1] + node.radius + 0.35,
+              node.position[1] + node.radius + 0.34,
               node.position[2]
             );
             projectVec.project(camera);
@@ -786,7 +738,6 @@ export default function Kab3DViewport({
       controls.dispose();
       composer.dispose();
       renderer.dispose();
-      glowTex.dispose();
     };
   }, [doc]);
 
@@ -794,7 +745,7 @@ export default function Kab3DViewport({
     <div className="relative h-full w-full overflow-hidden select-none">
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Crisp projected 2D overlay labels */}
+      {/* Understated classical projected labels */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         {labels.map((lbl) => {
           if (!lbl.visible) return null;
@@ -808,16 +759,11 @@ export default function Kab3DViewport({
                 }}
                 className="absolute top-0 left-0 text-center"
               >
-                <div
-                  className="font-serif text-xs tracking-[0.2em] uppercase drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]"
-                  style={{ color: lbl.color }}
-                >
+                <div className="font-serif text-[11px] tracking-[0.22em] uppercase text-stone-300/90">
                   {lbl.title}
                 </div>
                 {layers.showHebrew && lbl.hebrew && (
-                  <div className="text-sm text-gold-300/90 drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
-                    {lbl.hebrew}
-                  </div>
+                  <div className="text-xs text-stone-400">{lbl.hebrew}</div>
                 )}
               </div>
             );
@@ -833,9 +779,12 @@ export default function Kab3DViewport({
                 onClick={() => edgeObj && onSelect({ type: "edge", item: edgeObj })}
                 style={{
                   transform: `translate(-50%, -50%) translate(${lbl.x}px, ${lbl.y}px)`,
-                  borderColor: lbl.isSelected ? "#f7e09b" : `${lbl.color}66`,
                 }}
-                className="pointer-events-auto absolute top-0 left-0 flex h-5 w-5 items-center justify-center rounded-full border bg-obsidian-950/80 text-[11px] font-semibold text-slate-100 backdrop-blur-sm transition hover:scale-125"
+                className={`pointer-events-auto absolute top-0 left-0 flex h-5 w-5 items-center justify-center rounded-full border text-[11px] font-medium transition hover:scale-115 ${
+                  lbl.isSelected
+                    ? "border-gold-400 bg-stone-900 text-gold-300"
+                    : "border-stone-600/70 bg-stone-950/80 text-stone-300"
+                }`}
                 title={lbl.title}
               >
                 {lbl.hebrew}
@@ -855,22 +804,19 @@ export default function Kab3DViewport({
               style={{
                 transform: `translate(-50%, -100%) translate(${lbl.x}px, ${lbl.y}px)`,
               }}
-              className={`pointer-events-auto absolute top-0 left-0 flex flex-col items-center rounded-md px-2 py-0.5 transition ${
+              className={`pointer-events-auto absolute top-0 left-0 flex flex-col items-center rounded px-2 py-0.5 transition ${
                 lbl.isSelected
-                  ? "bg-obsidian-900/90 ring-1 ring-gold-400/80 shadow-lg shadow-gold-500/20"
+                  ? "bg-stone-900/90 ring-1 ring-gold-400/70"
                   : isHovered
-                  ? "bg-obsidian-900/80 ring-1 ring-white/25"
-                  : "bg-obsidian-950/45 hover:bg-obsidian-900/75"
+                  ? "bg-stone-900/80 ring-1 ring-stone-500/40"
+                  : "bg-stone-950/40 hover:bg-stone-900/70"
               }`}
             >
-              <span className="whitespace-nowrap text-[11px] font-semibold tracking-wide text-slate-100 drop-shadow">
+              <span className="whitespace-nowrap font-serif text-[11px] font-medium tracking-wide text-stone-100">
                 {lbl.title}
               </span>
               {layers.showHebrew && lbl.hebrew && (
-                <span
-                  className="text-xs font-medium leading-tight"
-                  style={{ color: lbl.color }}
-                >
+                <span className="text-[11px] leading-tight text-stone-300">
                   {lbl.hebrew}
                 </span>
               )}

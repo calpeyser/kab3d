@@ -65,8 +65,8 @@ export default function Kab3DStudio({
     showWorlds: true,
     showGroups: true,
     showPathLetters: true,
-    animateFlow: true,
-    enableBloom: true,
+    animateFlow: false,
+    enableBloom: false,
   });
 
   const [saving, setSaving] = useState(false);
@@ -394,8 +394,8 @@ export default function Kab3DStudio({
                       ["showPillars", "Three Pillars (Kavim)"],
                       ["showWorlds", "World Planes (Olamot)"],
                       ["showGroups", "Triad / Partzuf Auras"],
-                      ["animateFlow", "Light Flow Particles"],
-                      ["enableBloom", "Luminous Bloom"],
+                      ["animateFlow", "Subtle Flow Markers"],
+                      ["enableBloom", "Soft Glow (Bloom)"],
                     ] as [keyof ViewportLayers, string][]
                   ).map(([key, label]) => (
                     <label
